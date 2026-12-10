@@ -43,3 +43,21 @@ def textbook_policy(wd: WeekdayDemand, z: float) -> WeekdayBaseStock:
     """Textbook level that ignores perishability: S_w = ceil(mean_w + z * sd_w), at least 0."""
     levels = [max(0, math.ceil(m + z * math.sqrt(v))) for m, v in zip(wd.mean, wd.var)]
     return WeekdayBaseStock(levels)
+
+
+class Rule:
+    """Practitioner rule of thumb: keep k days of recent average use on hand.
+
+    avg7 = mean demand of the last (up to) 7 days in ``history``; when ``history`` has no
+    columns yet, ``fallback_mean`` (the mean demand of the fitting year) is used instead.
+    Order q = max(0, ceil(k * avg7) - units on hand).
+    """
+
+    def __init__(self, k: float, fallback_mean: float) -> None:
+        self.k = float(k)
+        self.fallback_mean = float(fallback_mean)
+
+    def order(self, x: np.ndarray, next_weekday: int, history: np.ndarray) -> np.ndarray:
+        # TODO(Burak): implement the rule above (5-10 lines). Return an int64 array of shape (N,).
+        # x.sum(axis=1) is the stock on hand per path; history has shape (N, k) with 0 <= k <= 7.
+        raise NotImplementedError
