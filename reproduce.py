@@ -9,6 +9,7 @@ Each step reads only data/ and what earlier steps wrote to results/.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -39,11 +40,14 @@ def main(argv: list[str] | None = None) -> None:
         ("graphical abstract", lambda: make_graphical_abstract.run(cfg)),
     ]
     t_all = time.perf_counter()
+    times: dict[str, float] = {}
     for name, step in steps:
         t = time.perf_counter()
         print(f"[{name}] ...", flush=True)
         step()
-        print(f"[{name}] done in {time.perf_counter() - t:.1f} s", flush=True)
+        times[name] = round(time.perf_counter() - t, 1)
+        print(f"[{name}] done in {times[name]:.1f} s", flush=True)
+        (cfg.out_dir / "runtimes.json").write_text(json.dumps(times, indent=1))   # read by the macros step
     print(f"all steps done in {time.perf_counter() - t_all:.1f} s; results in {cfg.out_dir}, "
           f"figures in {cfg.fig_dir}, paper inputs in {cfg.paper_dir}")
 
