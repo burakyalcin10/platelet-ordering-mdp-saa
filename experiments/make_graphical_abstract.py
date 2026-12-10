@@ -14,6 +14,8 @@ from matplotlib.patches import FancyArrowPatch, Rectangle
 from experiments.config import Config, cli_config
 from experiments.make_figures import COLOR, INK, MUTED, _style
 
+LABELS = {"OPT-DP": "Exact optimum (DP)", "BS-WD": "Weekday base stock\n(SAA)",
+          "RULE": "RULE: k × 7-day mean", "TEXTBOOK": "Textbook levels"}
 LIFE = {3: "#1c5cab", 2: "#5598e7", 1: "#b7d5f8"}   # one blue ramp: darker = more days left
 
 
@@ -36,12 +38,12 @@ def _panel_lots(ax) -> None:
     ax.text(0.03, y + h + 0.04, "order\narrives", fontsize=7, color=INK, va="bottom")
     _arrow(ax, (0.83, y + h / 2), (0.97, y + h / 2))
     ax.text(0.98, y + h + 0.04, "unused:\noutdated", fontsize=7, color=INK, va="bottom", ha="right")
-    ax.text(0.5, y + h + 0.13, "each day the stock ages by one day", ha="center", fontsize=7, color=MUTED)
+    ax.text(0.5, 0.95, "each day every unit loses one day of life", ha="center", fontsize=7, color=MUTED)
     _arrow(ax, (0.74, y - 0.02), (0.74, 0.30))
     ax.text(0.74, 0.26, "demand is served\noldest first", ha="center", va="top", fontsize=7, color=INK)
     ax.text(0.27, 0.26, "too little stock:\nemergency delivery", ha="center", va="top", fontsize=7, color=INK)
     _arrow(ax, (0.27, 0.30), (0.27, y - 0.02))
-    ax.text(0.5, 0.02, "Trade-off: waste versus shortage", ha="center", fontsize=7.5, color=INK,
+    ax.text(0.5, -0.05, "Trade-off: waste versus shortage", ha="center", va="top", fontsize=7.5, color=INK,
             weight="bold")
 
 
@@ -55,7 +57,7 @@ def _panel_methods(ax, cfg: Config) -> None:
     ax.scatter(other.m, other.n_states, facecolor="white", edgecolor=INK, s=20, zorder=2)
     for _, r in solved.iterrows():
         ax.annotate(f"{r.seconds:.0f} s" if r.seconds >= 1 else "<1 s", (r.m, r.n_states),
-                    xytext=(5, -8), textcoords="offset points", fontsize=6.5, color=MUTED)
+                    xytext=(6, -2), textcoords="offset points", fontsize=6.5, color=MUTED)
     ax.set_yscale("log")
     ax.set_xticks(sc.m)
     ax.set_xlabel("Shelf life on arrival, m (days)")
@@ -68,33 +70,33 @@ def _panel_methods(ax, cfg: Config) -> None:
     ax.text(sc.m.max() + 0.3, sc.n_states.min() * 3, "simulation +\nweekday base stock",
             fontsize=7, color=INK, ha="right", va="bottom")
     ax.set_xlim(sc.m.min() - 0.4, sc.m.max() + 0.4)
-    ax.text(0.5, -0.33, f"Base stock with weekday levels stays\n{gap.gap_bswd_crn_pct.min():.1f}–"
-            f"{gap.gap_bswd_crn_pct.max():.1f} % above the optimal cost (m = 3)", transform=ax.transAxes,
+    ax.text(0.5, -0.27, f"Base stock with seven weekday levels costs at most\n"
+            f"{gap.gap_bswd_crn_pct.max():.1f} % more than the optimum (m = 3)", transform=ax.transAxes,
             ha="center", va="top", fontsize=7, color=INK)
 
 
 def _panel_result(ax, cfg: Config, s: dict) -> None:
+    """Waste at 1 % shortage, where the policies differ; the hospital is far off every frontier (noted)."""
     h = s["hospital"]["2016-2018"]
     md = pd.read_csv(cfg.out_dir / "matched.csv")
-    hosp = md.alpha.max()
-    sel = md[(md.m == cfg.M_BASE) & (md.alpha == hosp)].set_index("family").waste_at_alpha
-    rows = [("Hospital record", 100 * h["waste_rate"], "#555555"),
-            ("RULE (order-up-to\nk × 7-day mean)", 100 * float(sel.get("RULE", np.nan)), COLOR["RULE"]),
-            ("BS-WD (this paper)", 100 * float(sel.get("BS-WD", np.nan)), COLOR["BS-WD"])]
-    y = np.arange(len(rows))[::-1]
-    vals = [r[1] for r in rows]
-    ax.barh(y, vals, 0.55, color=[r[2] for r in rows])
+    a = min(md.alpha)
+    sel = md[(md.m == cfg.M_BASE) & (md.alpha == a)].set_index("family").waste_at_alpha
+    fams = [f for f in ("OPT-DP", "BS-WD", "RULE", "TEXTBOOK") if f in sel.index]
+    vals = [100 * float(sel[f]) for f in fams]
+    y = np.arange(len(fams))[::-1]
+    ax.barh(y, vals, 0.6, color=[COLOR[f] for f in fams])
     for yi, v in zip(y, vals):
-        ax.text(v + 0.2, yi, "n/a" if np.isnan(v) else f"{v:.1f} %", va="center", fontsize=8, color=INK,
-                weight="bold")
-    ax.set_yticks(y, [r[0] for r in rows], fontsize=7.5)
-    ax.set_xlim(0, np.nanmax(vals) * 1.3)
-    ax.set_xlabel("Waste rate, % of demand")
+        ax.text(v + 0.03 * np.nanmax(vals), yi, "n/a" if np.isnan(v) else f"{v:.2f} %", va="center",
+                fontsize=8, color=INK, weight="bold")
+    ax.set_yticks(y, [LABELS[f] for f in fams], fontsize=7.5)
+    ax.set_xlim(0, np.nanmax(vals) * 1.35)
+    ax.set_xlabel(f"Waste rate at {100 * a:g} % shortage (% of demand)")
     ax.grid(axis="y", visible=False)
-    ax.set_title("3  Result, 2016–2018", loc="left", fontsize=10, weight="bold", color=INK)
-    ax.text(0.5, -0.33, f"All at the hospital's own shortage rate ({100 * h['shortage_rate']:.1f} %),\n"
-            "policies fitted on the previous year only", transform=ax.transAxes, ha="center", va="top",
-            fontsize=7, color=INK)
+    ax.set_title("3  Result on 2016–2018 (m = 3)", loc="left", fontsize=10, weight="bold", color=INK)
+    ax.text(0.45, -0.27, f"Policies fitted on the previous year only. The hospital's record\n"
+            f"({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage) lies far "
+            "above every model\nfrontier: a gap from the model's single product and assumed shelf life",
+            transform=ax.transAxes, ha="center", va="top", fontsize=7, color=INK)
 
 
 def run(cfg: Config) -> None:
@@ -102,8 +104,8 @@ def run(cfg: Config) -> None:
     s = json.loads((cfg.out_dir / "data_summary.json").read_text())
     with plt.rc_context({"savefig.bbox": "standard"}):          # keep the exact 1600 x 800 canvas
         fig = plt.figure(figsize=(8, 4))
-        gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.05], wspace=0.55, left=0.03, right=0.985,
-                              top=0.78, bottom=0.2)
+        gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.05], wspace=0.6, left=0.03, right=0.975,
+                              top=0.78, bottom=0.27)
         fig.text(0.5, 0.95, "Ordering perishable platelets: exact optimization versus simple policies",
                  ha="center", va="center", fontsize=11.5, weight="bold", color=INK)
         fig.text(0.5, 0.885, f"Real daily demand of Aachen University Hospital, {s['days']:,} days "
