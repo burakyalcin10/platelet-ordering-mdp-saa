@@ -75,34 +75,43 @@ def _frontiers(cfg: Config, m: int) -> dict:
 
 
 def fig_frontier(cfg: Config) -> None:
+    """Full-width figure, one panel per shelf life; log waste axis so the hospital and the frontiers both show."""
+    from matplotlib.ticker import FuncFormatter
     s = json.loads((cfg.out_dir / "data_summary.json").read_text())
-    fr = _frontiers(cfg, cfg.M_BASE)
-    fig, ax = plt.subplots(figsize=(3.5, 2.6))
-    for fam in ("OPT-DP", "BS-WD", "TEXTBOOK", "RULE"):
-        if fam not in fr:
-            continue
-        d = fr[fam]
-        ax.plot(d.s, d.w, color=COLOR[fam], marker=MARKER[fam], label=LABEL[fam],
-                linestyle="--" if fam == "OPT-DP" else "-", markeredgecolor="white", markeredgewidth=0.5,
-                zorder=3 if fam == "OPT-DP" else 2)
+    ms = [m for m in cfg.M_LIST if _frontiers(cfg, m)]
+    fig, axes = plt.subplots(1, len(ms), figsize=(7.16, 2.35), sharey=True, squeeze=False)
+    axes = axes[0]
     h = s["hospital"]["2016-2018"]
-    ax.plot(100 * h["shortage_rate"], 100 * h["waste_rate"], marker="*", color="black", markersize=10,
-            linestyle="none", zorder=4, label="Hospital record")
-    for y in ("2016", "2017", "2018"):
-        r = s["hospital"]["by_year"][y]
-        ax.plot(100 * r["shortage_rate"], 100 * r["waste_rate"], marker="x", color="black",
-                markersize=4, linestyle="none", zorder=4)
-        ax.annotate(y, (100 * r["shortage_rate"], 100 * r["waste_rate"]), xytext=(3, 2),
-                    textcoords="offset points", fontsize=6, color=MUTED)
-    for a in cfg.ALPHAS_FIXED:
-        ax.axvline(100 * a, color=MUTED, linestyle=":", linewidth=0.7, zorder=1)
-    ax.set_xlim(0, 12)
-    top = max(d.w[d.s <= 12].max() for d in fr.values() if (d.s <= 12).any())
-    ax.set_ylim(0, max(top, 100 * h["waste_rate"]) * 1.08)
-    ax.set_xlabel("Shortage rate: emergency units / demand (%)")
-    ax.set_ylabel("Waste rate: outdated units / demand (%)")
-    ax.legend(frameon=False, loc="upper right")
-    fig.tight_layout()
+    for ax, m in zip(axes, ms):
+        fr = _frontiers(cfg, m)
+        for a in (*cfg.ALPHAS_FIXED, h["shortage_rate"]):
+            ax.axvline(100 * a, color=MUTED, linestyle=":", linewidth=0.7, zorder=1)
+        for fam in ("OPT-DP", "BS-WD", "TEXTBOOK", "RULE"):
+            if fam not in fr:
+                continue
+            d = fr[fam][fr[fam].w > 0]                       # zero waste cannot sit on a log axis
+            ax.plot(d.s, d.w, color=COLOR[fam], marker=MARKER[fam], label=LABEL[fam],
+                    linestyle="--" if fam == "OPT-DP" else "-", markeredgecolor="white",
+                    markeredgewidth=0.5, zorder=3 if fam == "OPT-DP" else 2)
+        ax.plot(100 * h["shortage_rate"], 100 * h["waste_rate"], marker="*", color="black", markersize=9,
+                linestyle="none", zorder=4, label="Hospital record 2016–18")
+        for y in ("2016", "2017", "2018"):
+            r = s["hospital"]["by_year"][y]
+            ax.plot(100 * r["shortage_rate"], 100 * r["waste_rate"], marker="x", color="black",
+                    markersize=3.5, linestyle="none", zorder=4)
+            if ax is axes[0]:
+                ax.annotate(y, (100 * r["shortage_rate"], 100 * r["waste_rate"]), xytext=(3, -8),
+                            textcoords="offset points", fontsize=5.5, color=MUTED)
+        ax.set_yscale("log")
+        ax.set_ylim(0.01, 30)
+        ax.set_xlim(0, 12)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.set_title(f"m = {m} days" + (" (base case)" if m == cfg.M_BASE else ""))
+        ax.set_xlabel("Shortage rate (% of demand)")
+    axes[0].set_ylabel("Waste rate (% of demand, log)")
+    hand, lab = axes[list(ms).index(cfg.M_BASE) if cfg.M_BASE in ms else 0].get_legend_handles_labels()
+    fig.legend(hand, lab, loc="upper center", ncol=len(lab), frameon=False, bbox_to_anchor=(0.5, 1.07))
+    fig.tight_layout(w_pad=0.8)
     _save(fig, "fig_frontier", cfg)
 
 
