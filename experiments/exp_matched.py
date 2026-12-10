@@ -1,0 +1,52 @@
+"""Matched-service comparison on the pooled test years (spec 5.6, main criterion)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from experiments.config import Config, cli_config
+from perishable.data import hospital_rates, load_aachen
+from perishable.evaluate import bootstrap_diff, frontier_value
+
+PAIRS = (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD"))
+
+
+def load_daily(cfg: Config) -> dict:
+    """{(family, m): {param: {field: days of all test years concatenated}}}"""
+    wf = pd.read_csv(cfg.out_dir / "walkforward.csv")
+    npz = np.load(cfg.out_dir / "walkforward_daily.npz")
+    out: dict = {}
+    for (fam, m, param), _ in wf.groupby(["family", "m", "param"], sort=True):
+        out.setdefault((fam, int(m)), {})[float(param)] = {
+            f: np.concatenate([npz[f"{fam}|{m}|{float(param)!r}|{y}|{f}"] for y in cfg.TEST_YEARS])
+            for f in ("waste", "shortage", "demand")}
+    return out
+
+
+def alphas(cfg: Config) -> list[float]:
+    hosp = hospital_rates(load_aachen(), cfg.TEST_YEARS)["shortage_rate"]
+    return [*cfg.ALPHAS_FIXED, hosp]
+
+
+def run(cfg: Config) -> None:
+    daily = load_daily(cfg)
+    rows, diffs = [], []
+    for (fam, m), fam_daily in sorted(daily.items()):
+        s = [v["shortage"].sum() / v["demand"].sum() for v in fam_daily.values()]
+        w = [v["waste"].sum() / v["demand"].sum() for v in fam_daily.values()]
+        for a in alphas(cfg):
+            rows.append({"m": m, "alpha": a, "family": fam, "waste_at_alpha": frontier_value(s, w, a)})
+    for a_fam, b_fam in PAIRS:
+        for m in sorted({m for (_, m) in daily}):
+            if (a_fam, m) not in daily or (b_fam, m) not in daily:
+                continue
+            for a in alphas(cfg):
+                d, lo, hi = bootstrap_diff(daily[(a_fam, m)], daily[(b_fam, m)], a, seed=cfg.SEED,
+                                           n_boot=cfg.N_BOOT, block=cfg.BLOCK)
+                diffs.append({"m": m, "alpha": a, "a": a_fam, "b": b_fam, "diff": d, "lo": lo, "hi": hi})
+    pd.DataFrame(rows).to_csv(cfg.out_dir / "matched.csv", index=False)
+    pd.DataFrame(diffs).to_csv(cfg.out_dir / "matched_diffs.csv", index=False)
+
+
+if __name__ == "__main__":
+    run(cli_config())

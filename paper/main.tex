@@ -1,0 +1,161 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{../figures/}}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\input{macros.tex}
+
+\newcommand{\E}{\mathbb{E}}
+
+\begin{document}
+
+\title{Ordering Perishable Platelets Under Weekly Demand: Exact Dynamic Programming Versus Simulation-Optimized Base-Stock Policies}
+
+\author{\IEEEauthorblockN{[Author names]}
+\IEEEauthorblockA{[Department, University]\\
+[e-mail]}}
+
+\maketitle
+
+\begin{abstract}
+%ABSTRACT%
+\end{abstract}
+
+\begin{IEEEkeywords}
+perishable inventory, Markov decision process, linear programming, sample average approximation, simulation optimization, platelets
+\end{IEEEkeywords}
+
+\section{Introduction}
+Products with a short shelf life force a daily trade-off: ordering too much turns into waste when units expire, ordering too little causes shortages. Blood platelets are an extreme case. They can be stored for only a few days, demand varies strongly over the week, and a shortage delays treatment or triggers an expensive emergency delivery~\cite{prastacos1984}. The public data of a German university hospital~\cite{schilling2022} illustrate the stakes: over 2016--2018, \HospWasteTest{} of the transfused volume expired on the shelf and \HospShortTest{} had to be bought in an emergency.
+
+The decision is a stochastic sequential optimization problem. Its exact formulation is a Markov decision process (MDP) whose state records how many units of each remaining age are on hand~\cite{nahmias1975,nahmias1982}. The number of states grows exponentially with the shelf life, so exact methods are limited to short shelf lives, and practice relies on simple order-up-to rules whose levels must be set by some other means~\cite{haijema2007,broekmeulen2009}. The computational question is therefore which method fits which part of the problem: where an exact solution is affordable, and how much is lost when it is not.
+
+This paper treats daily platelet ordering at the Aachen hospital as an optimization problem and makes four contributions. (i) We formulate it as a weekly-periodic average-cost MDP, as a linear program (LP) over state--action frequencies when a service constraint is imposed, and as a stochastic integer program over the seven levels of a weekday base-stock policy. (ii) We solve the MDP exactly by relative value iteration and measure how the state space and run time grow with the shelf life. (iii) We optimize the weekday base-stock levels by sample average approximation (SAA) with common random numbers (CRN) and quantify their optimality gap against the exact solution, in and out of sample. (iv) We test all policies walk-forward on three years of real demand and compare waste at matched shortage rates against a practitioner rule and a textbook rule.
+
+\section{Related Work}
+Perishable inventory theory starts from the observation that the optimal order depends on the whole age profile of the stock; Nahmias derived the structure of optimal policies for fixed shelf life and reviewed the field~\cite{nahmias1975,nahmias1982}, and later reviews cover deterioration models more broadly~\cite{bakker2012}. Blood management was an early application~\cite{prastacos1984}. For platelets, Haijema et al.\ solved a production MDP by dynamic programming and then extracted simple order-up-to rules by simulation~\cite{haijema2007}; stock-level dependent variants improve such rules for short shelf lives~\cite{haijema2013}. Broekmeulen and van Donselaar proposed a heuristic that subtracts expected outdating from the inventory position for time-varying demand~\cite{broekmeulen2009}.
+
+On the data side, Guan et al.\ combined demand prediction with an optimization step to reduce platelet wastage at a large blood center~\cite{guan2017}, and Schilling et al.\ forecast daily platelet use at the Aachen hospital with statistical learning and neural networks and published the daily series we use~\cite{schilling2022}. Recent work addresses the curse of dimensionality with approximate dynamic programming when remaining shelf life on arrival is uncertain~\cite{abouee2026}.
+
+Our method draws on three standard tools: average-cost MDPs and their LP formulation~\cite{puterman1994}, constrained MDPs, where an LP over occupation measures handles service constraints exactly~\cite{altman1999}, and simulation optimization~\cite{fu2002}, in particular SAA for discrete stochastic problems~\cite{kleywegt2002} with CRN for variance reduction~\cite{glasserman1992}. For confidence intervals on dependent daily data we use a moving-block bootstrap~\cite{kunsch1989}. Unlike forecasting studies, we do not build a demand model beyond weekday distributions; unlike the exact studies, we test the resulting policies on real demand and report how close a seven-parameter policy comes to the exact optimum.
+
+\section{Problem Formulation}
+\subsection{System}
+Time is divided into days $t=1,2,\dots$ with weekday $w(t)\in\{0,\dots,6\}$. A unit arrives with $m$ days of remaining life. At the end of day $t$ the decision maker observes the stock vector $x_t=(x_{t,1},\dots,x_{t,m-1})$, where $x_{t,j}$ is the number of units with $j$ days of life left at the start of day $t+1$, and orders $q_t\in\mathbb{Z}_{\ge 0}$ units that arrive before demand on day $t+1$. Demand $D_{t+1}$ is served oldest first. Unmet demand is bought in an emergency and is not backlogged. Units whose last day has passed are discarded.
+
+Let $z=(x_{t,1},\dots,x_{t,m-1},q_t)$ and $D=D_{t+1}$. With $(a)^+=\max(a,0)$, the units of age class $j$ left after demand are
+\begin{equation}
+r_j=\Bigl(z_j-\bigl(D-\textstyle\sum_{i<j} z_i\bigr)^+\Bigr)^+,\quad j=1,\dots,m,
+\end{equation}
+so that the outdated units, the shortage, the next state and the end-of-day stock are
+\begin{align}
+W&=r_1, & S&=\Bigl(D-\textstyle\sum_{j=1}^{m} z_j\Bigr)^+,\\
+x_{t+1,j}&=r_{j+1}, & I&=\textstyle\sum_{j=2}^{m} r_j .
+\end{align}
+
+\subsection{Cost}
+The hospital pays $c$ per regular unit and $c_e>c$ per emergency unit. Every regular unit is either used or wasted, so the purchasing cost of a day is $c(D-S+W)+c_eS=cD+cW+(c_e-c)S$. Since $cD$ does not depend on the policy, dividing by $c$ gives the daily cost
+\begin{equation}
+g(x,q,D)=W+p\,S+h\,I,\qquad p=c_e/c-1,
+\end{equation}
+measured in units of the regular price. The penalty $p$ is the emergency premium and $h$ a small holding cost. Neither is recorded in the data, so we sweep $p$ over a grid and report the resulting waste--shortage frontier.
+
+\subsection{Three Optimization Problems}
+\textbf{(P1) Average-cost MDP.} Demand on a day of weekday $w$ follows a distribution $f_w$, so the MDP is periodic with period seven. We seek a policy $\pi$ minimizing $\limsup_{T\to\infty}\frac{1}{T}\E^\pi[\sum_{t\le T} g]$. With relative values $v_w$ for the decision taken before a day of weekday $w$, the optimality equations are
+\begin{equation}
+v_w(x)+\lambda^*_w=\min_{q\in\mathcal{Q}}\ \E_{D\sim f_w}\bigl[g(x,q,D)+v_{w+1}(x')\bigr],
+\end{equation}
+with $\sum_w\lambda^*_w=7g^*$ and $g^*$ the optimal average daily cost. Because ordering is free and delivery takes one night, ordering more than the largest possible daily demand $d_{\max}$ never helps, so $\mathcal{Q}=\{0,\dots,d_{\max}\}$ and $x_j\le d_{\max}$. The problem is a finite MDP with $7(d_{\max}+1)^{m-1}$ states.
+
+\textbf{(P2) Constrained MDP as an LP.} A hospital may prefer a service target to a penalty: minimize $\E[W+hI]$ subject to $\E[S]\le\alpha\,\E[D]$. For stationary demand, let $\rho(x,q)\ge0$ be the long-run frequency of state $x$ and order $q$, and let $\bar g_W,\bar g_S,\bar g_I$ be the expected one-day outcomes. Then
+\begin{align}
+\min_{\rho\ge0}\ &\textstyle\sum_{x,q}\rho(x,q)\bigl(\bar g_W(x,q)+h\,\bar g_I(x,q)\bigr)\\
+\text{s.t. }&\textstyle\sum_{q}\rho(y,q)=\sum_{x,q}\rho(x,q)P(y\mid x,q)\quad\forall y,\\
+&\textstyle\sum_{x,q}\rho(x,q)=1,\quad \sum_{x,q}\rho(x,q)\,\bar g_S(x,q)\le\alpha\,\E[D],
+\end{align}
+an LP whose optimum may randomize between two orders in a few states~\cite{altman1999}. The penalty $p$ in (P1) is the Lagrange multiplier of the service constraint, so sweeping $p$ recovers the points of the frontier on its lower convex hull, and the LP reaches every $\alpha$ in between.
+
+\textbf{(P3) Parametric policy.} Practice uses order-up-to rules. The weekday base-stock policy orders $q_t=(\theta_{w(t+1)}-\sum_j x_{t,j})^+$ with seven integer levels $\theta\in\{0,\dots,d_{\max}\}^7$ and solves
+\begin{equation}
+\min_{\theta\in\mathbb{Z}^7_{\ge0}}\ J(\theta)=\lim_{T\to\infty}\tfrac{1}{T}\E\Bigl[\textstyle\sum_{t\le T} g\bigl(x_t,q_t(\theta),D_{t+1}\bigr)\Bigr].
+\end{equation}
+$J$ has no closed form, and outdating couples consecutive days, so unlike the non-perishable newsvendor case we cannot rely on convexity in $\theta$. (P3) is therefore a stochastic, integer, black-box problem.
+
+\section{Method}
+\subsection{Exact Solution: Relative Value Iteration}
+We solve (P1) by relative value iteration over the weekly cycle~\cite{puterman1994}. One sweep applies seven Bellman updates backwards from Sunday to Monday; after each sweep we subtract the value of a reference state and stop when the span of the change falls below $10^{-7}$; the average change divided by seven is $g^*$. Transition tables (next state, waste, shortage, stock for every state, order and demand) are built once with vectorized array operations. One sweep costs $O\bigl(7\,|\mathcal{X}|\,|\mathcal{Q}|\,(d_{\max}+1)\bigr)$ with $|\mathcal{X}|=(d_{\max}+1)^{m-1}$, which is exactly what makes the exact approach collapse as $m$ grows. We verify every solution by simulating the resulting policy: its simulated average cost must agree with $g^*$ within sampling error. We also check that no optimal order hits the upper bound of $\mathcal{Q}$.
+
+\subsection{Exact Solution With a Service Constraint: LP}
+For (P2) we build the balance equations as a sparse matrix from the same transition tables and solve the LP with the HiGHS solver in SciPy. We use it on a stationary version of the problem (weekdays pooled) because the periodic version multiplies the number of variables by seven. To place the penalty sweep on the same plot, we compute the exact long-run waste and shortage of each optimal deterministic policy from its stationary distribution.
+
+\subsection{Simulation Optimization: SAA With CRN}
+For (P3) we replace $J$ by its sample average over $N$ demand paths drawn from the fitted weekday distributions; each path covers a 28-day warm-up and 364 measured days. All candidate levels are evaluated on the same paths (CRN), so differences between candidates are not masked by sampling noise~\cite{glasserman1992}. To make many evaluations cheap, we evaluate a batch of candidates in one vectorized simulation by stacking one copy of the paths per candidate. The single-level policy is optimized by exhaustive search over $\{0,\dots,d_{\max}\}$. The weekday policy starts from that level and runs cyclic coordinate descent: for each weekday in turn it tries all levels within $\pm8$ of the current one and keeps strict improvements, until a full cycle brings none. SAA solutions are biased downward on their own sample~\cite{kleywegt2002}, so we re-evaluate every chosen policy on $N'$ fresh paths and report both values.
+
+\subsection{Why These Methods}
+The MDP is small for $m\le3$, which makes an exact solution affordable and gives the benchmark that no heuristic can beat. A mixed-integer program over sampled scenarios would need binary variables for oldest-first issuing and outdating on every scenario and day, and a metaheuristic would add tuning without need for a seven-dimensional integer search. Coordinate descent with CRN is simple, deterministic given the paths, and the exact benchmark tells us how much it loses.
+
+\section{Experimental Setup}
+\subsection{Data}
+The data are the daily numbers of platelet units transfused, outdated and bought in an emergency at University Hospital Aachen from 2008 to 2018 (\NDays{} days), published under CC BY 4.0 with~\cite{schilling2022}. We treat the transfused units as demand; transfusions that were postponed or cancelled are not recorded. Mean daily demand rose from \MeanDemandTrain{} units in 2008--2015 to \MeanDemandTest{} in 2016--2018, weekend demand is about half of weekday demand, and the variance exceeds the mean (ratio \DispersionTest{} in 2016--2018). Fig.~\ref{fig:data} shows both patterns and the hospital's own record, which serves as a reference point but not as a policy we can replay: its orders responded to information we do not have.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_data}
+\caption{The Aachen data. (a) Mean daily demand by weekday. (b) Units outdated and bought in an emergency, in percent of demand, by year; the shaded years are the test period.}
+\label{fig:data}
+\end{figure}
+
+\subsection{Walk-Forward Test}
+For each test year $Y\in\{2016,2017,2018\}$ we fit one negative binomial distribution per weekday by the method of moments to the 365 days of year $Y-1$ only, solve or optimize every policy on that fit, and replay it on the real demand of year $Y$, warmed up with the last 28 days of $Y-1$. Nothing from year $Y$ is used before the replay. The optimality-gap experiment uses the 2015 fit.
+
+\subsection{Parameters and Policies}
+Remaining shelf life on arrival is not recorded; we use $m=3$ days as the base case and $m\in\{2,4\}$ as sensitivity. We set $h=0.01$ and sweep $p$ over twelve values from $0.25$ to $64$ (geometric grid). SAA uses $N=100$ paths and $N'=500$ fresh paths. The compared policies are: \emph{OPT-DP}, the exact optimum of (P1); \emph{BS}, a single order-up-to level; \emph{BS-WD}, the weekday base-stock policy of (P3); \emph{RULE}, a practitioner rule that orders up to $\lceil k\cdot\bar d_7\rceil$, where $\bar d_7$ is the mean demand of the last seven days, with $k$ from 1 to 3; and \emph{TEXTBOOK}, an order-up-to level $\lceil\mu_w+z\sigma_w\rceil$ that ignores perishability, with $z$ from $-1$ to $3$. RULE and TEXTBOOK are not optimized; sweeping $k$ and $z$ gives their frontiers.
+
+\subsection{Metrics and Comparison}
+We report the waste rate (outdated units over demand) and the shortage rate (emergency units over demand), pooled over the three test years. Because the penalty is unknown, policies are compared by their waste at a matched shortage rate, read from each family's frontier by linear interpolation; targets are 1\%, 2.5\%, 5\% and the hospital's own \HospShortTest{}. Confidence intervals for differences come from a moving-block bootstrap with 7-day blocks and \NBoot{} resamples, applied to both families with the same resampled weeks. All experiments ran on \Hardware{}.
+
+\section{Results and Discussion}
+\subsection{Exact Solution and Optimality Gap}
+Table~\ref{tab:gap} reports the experiment on the 2015 fit with $m=3$. The periodic MDP has \DPStatesMThree{} states, and each of the twelve solves took about \DPSecondsMThree{}~s; relative value iteration converged within a few weekly sweeps because a state is forgotten after $m$ days. Simulating each optimal policy on \NEval{} fresh paths reproduced $g^*$ within \DPSimMaxZ{} standard errors, and no optimal order reached the bound of $\mathcal{Q}$, so the solver and the simulator agree.
+
+\begin{table}[!t]
+\centering
+\caption{Optimality gap on the 2015 fit, $m=3$: optimal average daily cost $g^*$ and the extra cost of the parametric policies in percent of $g^*$ (selected penalties). Out of sample: fresh paths, paired with the optimal policy; $\pm$ is a 95\% interval.}
+\label{tab:gap}
+\footnotesize
+\input{table_gap.tex}
+\end{table}
+
+A single order-up-to level costs \GapBSMin{}--\GapBSMax{}\% more than the optimum: one level cannot follow a demand that halves at the weekend, so it either wastes at the weekend or runs short in midweek. Seven levels remove almost all of the loss. Evaluated on fresh paths and paired with the optimal policy, BS-WD costs \GapBSWDMin{}--\GapBSWDMax{}\% more than the optimum, and the gap grows with $p$: when shortages are expensive, the optimal policy uses the age profile of the stock, which a base-stock policy ignores. On the \NPaths{} paths it was tuned on, BS-WD looks better, \GapBSWDInMin{}--\GapBSWDInMax{}\%, and once even slightly below the optimum; this is the optimism bias of SAA~\cite{kleywegt2002}, and the reason we always report fresh-path values.
+
+\subsection{How the Exact Method Scales}
+Fig.~\ref{fig:scaling} shows the size of the MDP against the shelf life for the stationary version with pooled weekdays (the periodic model has seven times as many states). With orders and stock classes ranging over \ScaleLevels{} values, every extra day of shelf life multiplies the state space by \ScaleLevels{}. Relative value iteration solves $m=2$ in \ScaleSecMTwo{}~s and $m=3$ in \ScaleSecMThree{}~s (\ScaleCyclesMThree{} iterations). For $m=4$, with \ScaleStatesMFour{} states and \ScaleActionsMFour{} state--order pairs, it \ScaleStatusMFour{} after \ScaleCyclesMFour{} iterations, so \ScaleSecMFour{}~s is only a lower bound on its solve time. For $m=5$ and $m=6$ the state space alone (\ScaleStatesMFive{} and \ScaleStatesMSix{} states) rules out an exact solution on a laptop. Optimizing seven base-stock levels, in contrast, costs about the same for every $m$, because only the simulator sees the age classes. This is the role of (P3): it still works where the exact benchmark no longer does, and Table~\ref{tab:gap} tells us how much it gives up where both work.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_scaling}
+\caption{Number of states of the stationary MDP (log scale) against the remaining shelf life on arrival, with the wall time of relative value iteration on the machine described in Section~V.}
+\label{fig:scaling}
+\end{figure}
+
+%RESULTS-LP%
+
+%RESULTS-WALKFORWARD%
+
+\section{Conclusion and Limitations}
+%CONCLUSION-MAIN%
+
+The study has clear limits. The remaining shelf life of delivered units is not recorded, so $m=3$ is an assumption; the sensitivity runs with $m=2$ and $m=4$ show how much the conclusions depend on it. Demand is taken as the transfused units, which hides transfusions that were postponed when stock was low. The demand model treats days as independent given the weekday and ignores holidays, trend and day-to-day correlation; refitting every year only partly follows the rising demand. The model has one product, whereas a blood bank manages blood groups, reservations and substitution, and it assumes that emergency units are always available the same day. The comparison with the hospital is indicative only, because the hospital ordered with information, such as the surgery schedule, that our policies do not see. Finally, the LP was solved only for pooled weekdays, and the exact methods stop at short shelf lives; approximate dynamic programming~\cite{abouee2026} is the natural next step for longer ones.
+
+% AI-use statement (decide whether to include before submission):
+% \section*{Acknowledgment}
+% An AI assistant (Claude, Anthropic) was used to draft code and text; the authors reviewed and verified all content.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

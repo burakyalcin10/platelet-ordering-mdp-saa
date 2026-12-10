@@ -40,3 +40,71 @@ def test_quick_lp_frontier(tmp_path):
     lp = fr[fr.source == "lp_constrained"]
     assert len(dp) == len(cfg.P_GRID) and len(lp) == 3
     assert (lp.shortage_rate <= lp.param + 1e-8).all()
+
+
+def test_quick_walkforward_and_matched(tmp_path):
+    from experiments import exp_matched, exp_walkforward
+    cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016,), M_LIST=(3,))
+    exp_walkforward.run(cfg)
+    exp_matched.run(cfg)
+    wf = pd.read_csv(tmp_path / "walkforward.csv")
+    assert set(wf.family) == {"OPT-DP", "BS-WD", "RULE", "TEXTBOOK"}
+    assert (wf.waste >= 0).all() and (wf.shortage >= 0).all()
+    assert (wf.demand == wf.demand.iloc[0]).all()          # every policy saw the same 2016 demand
+    md = pd.read_csv(tmp_path / "matched_diffs.csv")
+    assert {(a, b) for a, b in zip(md.a, md.b)} == {("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")}
+
+
+def test_walkforward_uses_only_previous_year(tmp_path, monkeypatch):
+    from experiments import exp_walkforward
+    seen = []
+    orig = exp_walkforward.fit_window
+
+    def spy(df, year):
+        w = orig(df, year)
+        seen.append((year, set(w.year)))
+        return w
+
+    monkeypatch.setattr(exp_walkforward, "fit_window", spy)
+    cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016, 2017), M_LIST=(3,))
+    exp_walkforward.run(cfg, families=("TEXTBOOK",))
+    assert [y for y, _ in seen] == [2016, 2017]
+    assert all(years == {y - 1} for y, years in seen)
+
+
+def test_quick_reproduce_creates_outputs(tmp_path):
+    import re
+
+    import reproduce
+    reproduce.main(["--quick", "--out", str(tmp_path)])
+    for name in ("fig_data", "fig_frontier", "fig_scaling", "fig_lp", "graphical_abstract"):
+        assert (tmp_path / "figures" / f"{name}.pdf").exists(), name
+        assert (tmp_path / "figures" / f"{name}.png").exists(), name
+    macros = (tmp_path / "paper" / "macros.tex").read_text()
+    assert r"\newcommand{\HospWasteTest}" in macros
+    names = re.findall(r"\\newcommand\{\\(\w+)\}", macros)
+    assert names and all(n.isalpha() for n in names)       # TeX control words cannot hold digits
+    assert r"\BSWDvsRuleDiffAlphaHosp}" in macros
+    assert (tmp_path / "paper" / "table_matched.tex").exists()
+    assert (tmp_path / "paper" / "table_gap.tex").exists()
+    from matplotlib.image import imread
+    h, w = imread(tmp_path / "figures" / "graphical_abstract.png").shape[:2]
+    assert (w, h) == (1600, 800)
+
+
+def test_paper_uses_only_defined_macros():
+    """Every number macro in paper/main.tex is defined in the generated paper/macros.tex."""
+    import re
+
+    import pytest
+
+    from experiments.config import ROOT
+    gen = ROOT / "paper" / "macros.tex"
+    if not gen.exists():
+        pytest.skip("paper/macros.tex not generated yet (python reproduce.py)")
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    used = set(re.findall(r"\\([A-Z][A-Za-z]+)", tex))
+    builtin = {"Bigl", "Bigr", "E", "IEEEauthorblockA", "IEEEauthorblockN", "IEEEPARstart", "Pr", "LaTeX"}
+    defined = set(re.findall(r"\\newcommand\{\\(\w+)\}", gen.read_text()))
+    missing = sorted(used - builtin - defined)
+    assert not missing, missing

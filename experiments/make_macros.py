@@ -1,0 +1,141 @@
+"""Every number quoted in the paper: paper/macros.tex plus two generated tables."""
+from __future__ import annotations
+
+import json
+import math
+
+import pandas as pd
+
+from experiments.config import Config, cli_config
+
+NA = "n/a"
+NUM_WORDS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
+ALPHA_WORDS = {1.0: "One", 2.5: "TwoHalf", 5.0: "Five"}
+FAM_KEY = {"OPT-DP": "OptDP", "BS-WD": "BSWD", "RULE": "Rule", "TEXTBOOK": "Textbook"}
+
+
+def pct(x: float, nd: int = 1) -> str:
+    return NA if x is None or (isinstance(x, float) and math.isnan(x)) else f"{100 * x:.{nd}f}\\%"
+
+
+def num(x: float, nd: int = 1) -> str:
+    return NA if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.{nd}f}"
+
+
+def big(n: float) -> str:
+    n = int(n)
+    if n < 1_000_000:
+        return f"{n:,}".replace(",", "{,}")
+    e = int(math.floor(math.log10(n)))
+    return f"${n / 10**e:.1f}\\times10^{{{e}}}$"
+
+
+def signed_pp(x: float) -> str:
+    """Difference of two rates in percentage points, with an explicit sign."""
+    if x is None or math.isnan(x):
+        return NA
+    v = 100 * x
+    return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.1f}"
+
+
+def run(cfg: Config) -> None:
+    out, paper = cfg.out_dir, cfg.paper_dir
+    paper.mkdir(parents=True, exist_ok=True)
+    mac: dict[str, str] = {}
+    s = json.loads((out / "data_summary.json").read_text())
+    tr, te = s["hospital"]["2008-2015"], s["hospital"]["2016-2018"]
+    mac.update(NDays=f"{s['days']:,}".replace(",", "{,}"), MeanDemandTrain=num(tr["mean_demand"]),
+               MeanDemandTest=num(te["mean_demand"]), HospWasteTest=pct(te["waste_rate"]),
+               HospShortTest=pct(te["shortage_rate"]), HospWasteTrain=pct(tr["waste_rate"]),
+               HospShortTrain=pct(tr["shortage_rate"]),
+               DispersionTest=num(te["var_demand"] / te["mean_demand"]))
+    hw = s["hardware"]
+    ram = f", {hw['ram_gb']:.0f} GB RAM" if hw.get("ram_gb") else ""
+    cpu = (hw.get("processor") or "x86-64").replace("_", "\\_")
+    mac["Hardware"] = f"a laptop ({cpu}, {hw['cpu_count']} logical cores{ram}; Python {hw['python']}, NumPy {hw['numpy']})"
+    mac.update(NBoot=f"{cfg.N_BOOT:,}".replace(",", "{,}"), NPaths=str(cfg.N_PATHS), NEval=str(cfg.N_EVAL))
+
+    gap = pd.read_csv(out / "gap.csv")
+    mac.update(GapBSMin=num(gap.gap_bs_pct.min(), 0), GapBSMax=num(gap.gap_bs_pct.max(), 0),
+               GapBSWDMin=num(gap.gap_bswd_crn_pct.min()), GapBSWDMax=num(gap.gap_bswd_crn_pct.max()),
+               GapBSWDInMin=num(gap.gap_bswd_in_pct.min()), GapBSWDInMax=num(gap.gap_bswd_in_pct.max()),
+               DPSecondsMThree=num(gap.dp_seconds.median()), DPStatesMThree=big(gap.dp_states.iloc[0]),
+               DPSimMaxZ=num(((gap.j_dp_sim - gap.g_dp).abs() / gap.j_dp_sim_se).max()),
+               GapPMin=num(gap.p.min(), 2), GapPMax=num(gap.p.max(), 0))
+    rows = gap.iloc[[0, 3, 6, 9, 11]] if len(gap) >= 12 else gap
+    lines = [r"\begin{tabular}{@{}rrrrr@{}}", r"\toprule",
+             r"$p$ & $g^*$ & BS & \multicolumn{2}{c}{BS-WD gap (\%)} \\",
+             r" & & gap (\%) & in sample & out of sample \\", r"\midrule"]
+    for _, r in rows.iterrows():
+        lines.append(f"{r.p:.2f} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {r.gap_bswd_in_pct:.2f} & "
+                     f"{r.gap_bswd_crn_pct:.2f} $\\pm$ {1.96 * r.gap_bswd_crn_se_pct:.2f} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    (paper / "table_gap.tex").write_text("\n".join(lines) + "\n")
+
+    sc = pd.read_csv(out / "scaling.csv").set_index("m")
+    for m, word in NUM_WORDS.items():
+        if m in sc.index:
+            mac[f"ScaleStatesM{word}"] = big(sc.loc[m, "n_states"])
+            mac[f"ScaleActionsM{word}"] = big(sc.loc[m, "n_state_actions"])
+            if sc.loc[m, "status"] != "count_only":
+                mac[f"ScaleSecM{word}"] = num(sc.loc[m, "seconds"], 1 if sc.loc[m, "seconds"] < 100 else 0)
+                mac[f"ScaleCyclesM{word}"] = str(int(sc.loc[m, "cycles"]))
+    mac["ScaleLevels"] = str(int(sc.loc[2, "n_states"])) if 2 in sc.index else NA
+    mac["ScaleStatusMFour"] = ("solved" if 4 in sc.index and sc.loc[4, "status"] == "solved"
+                               else "stopped at the 30-minute limit")
+
+    lp_path = out / "lp_frontier.csv"
+    if lp_path.exists():
+        lp = pd.read_csv(lp_path)
+        lpc = lp[lp.source == "lp_constrained"]
+        mac.update(LPVars=big(lpc.n_vars.iloc[0]), LPCons=big(lpc.n_cons.iloc[0]),
+                   LPSecondsMax=num(lpc.seconds.max()), LPSecondsMin=num(lpc.seconds.min()))
+
+    md_path = out / "matched.csv"
+    if md_path.exists():
+        md, dd = pd.read_csv(md_path), pd.read_csv(out / "matched_diffs.csv")
+        alphas = sorted(md.alpha.unique())
+        hosp = max(alphas)
+        def a_tag(a: float) -> str:
+            if a == hosp:
+                return "AlphaHosp"
+            return "Alpha" + ALPHA_WORDS.get(round(100 * a, 1), "ABCDEFGH"[alphas.index(a)])
+
+        for a in alphas:
+            for fam, key in FAM_KEY.items():
+                v = md[(md.m == cfg.M_BASE) & (md.family == fam) & (md.alpha == a)].waste_at_alpha
+                mac[f"Waste{key}{a_tag(a)}"] = pct(float(v.iloc[0])) if len(v) else NA
+        for _, r in dd.iterrows():
+            m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
+            name = f"{FAM_KEY[r.a]}vs{FAM_KEY[r.b]}Diff{a_tag(float(r.alpha))}{m_tag}"
+            mac[name] = signed_pp(float(r["diff"]))
+            mac[name + "Lo"] = signed_pp(float(r["lo"]))
+            mac[name + "Hi"] = signed_pp(float(r["hi"]))
+        head = " & ".join([f"{100 * a:g}\\%" if a != hosp else "hosp." for a in alphas])
+        lines = [r"\begin{tabular}{@{}l" + "r" * len(alphas) + "@{}}", r"\toprule",
+                 r"Shortage target & " + head + r" \\", r"\midrule",
+                 r"\multicolumn{" + str(len(alphas) + 1) + r"}{@{}l}{\emph{Waste rate at the target (\%)}}\\"]
+        for fam in ("OPT-DP", "BS-WD", "RULE", "TEXTBOOK"):
+            vals = [md[(md.m == cfg.M_BASE) & (md.family == fam) & (md.alpha == a)].waste_at_alpha for a in alphas]
+            lines.append(fam + " & " + " & ".join(num(100 * float(v.iloc[0])) if len(v) else NA for v in vals) + r" \\")
+        lines += [r"\midrule", r"\multicolumn{" + str(len(alphas) + 1) + r"}{@{}l}{\emph{Difference in points [95\% CI]}}\\"]
+        for a_f, b_f in (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")):
+            cells = []
+            for a in alphas:
+                sel = dd.loc[(dd.m == cfg.M_BASE) & (dd.a == a_f) & (dd.b == b_f) & (dd.alpha == a)]
+                vals = sel[["diff", "lo", "hi"]].to_numpy(dtype=float)
+                if not len(vals) or math.isnan(vals[0, 0]):
+                    cells.append(NA)
+                else:
+                    d, lo, hi = (signed_pp(float(v)) for v in vals[0])
+                    cells.append(f"\\shortstack{{{d}\\\\[-1pt]\\scriptsize[{lo}, {hi}]}}")
+            lines.append(f"{a_f} $-$ {b_f} & " + " & ".join(cells) + r" \\")
+        lines += [r"\bottomrule", r"\end{tabular}"]
+        (paper / "table_matched.tex").write_text("\n".join(lines) + "\n")
+
+    body = "\n".join(f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(mac.items()))
+    (paper / "macros.tex").write_text("% generated by experiments/make_macros.py - do not edit\n" + body + "\n")
+
+
+if __name__ == "__main__":
+    run(cli_config())

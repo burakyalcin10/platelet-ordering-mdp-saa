@@ -1,0 +1,163 @@
+"""Paper figures, drawn only from files in results/ (validated palette, no dual axes)."""
+from __future__ import annotations
+
+import json
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from experiments.config import Config, cli_config
+
+# Categorical slots (validated: CVD separation passes; contrast WARN -> markers + direct labels).
+COLOR = {"BS-WD": "#257de0", "RULE": "#f47230", "TEXTBOOK": "#00b894", "OPT-DP": "#333333"}
+MARKER = {"BS-WD": "o", "RULE": "s", "TEXTBOOK": "^", "OPT-DP": None}
+LABEL = {"BS-WD": "BS-WD (SAA)", "RULE": "RULE", "TEXTBOOK": "TEXTBOOK", "OPT-DP": "OPT-DP (exact)"}
+INK, MUTED, GRID = "#1a1a1a", "#6b6b6b", "#e3e3e3"
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _style() -> None:
+    plt.rcParams.update({
+        "font.family": "serif", "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
+        "font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "legend.fontsize": 7,
+        "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
+        "xtick.color": MUTED, "ytick.color": MUTED, "axes.grid": True, "grid.color": GRID,
+        "grid.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False,
+        "lines.linewidth": 1.2, "lines.markersize": 3, "savefig.bbox": "tight", "pdf.fonttype": 42,
+    })
+
+
+def _save(fig, name: str, cfg: Config) -> None:
+    cfg.fig_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(cfg.fig_dir / f"{name}.pdf")
+    fig.savefig(cfg.fig_dir / f"{name}.png", dpi=200)
+    plt.close(fig)
+
+
+def fig_data(cfg: Config) -> None:
+    s = json.loads((cfg.out_dir / "data_summary.json").read_text())
+    fig, (a, b) = plt.subplots(1, 2, figsize=(3.5, 1.7), gridspec_kw={"width_ratios": [1, 1.25]})
+    x = np.arange(7)
+    a.bar(x - 0.2, s["weekday_mean"]["2008-2018"], 0.38, color="#84b9f3", label="2008–2018")
+    a.bar(x + 0.2, s["weekday_mean"]["2016-2018"], 0.38, color="#257de0", label="2016–2018")
+    a.set_xticks(x, [d[0] for d in WEEKDAYS])
+    a.set_ylabel("Mean units per day")
+    a.set_title("(a) Demand by weekday")
+    a.set_ylim(0, max(s["weekday_mean"]["2016-2018"]) * 1.4)
+    a.legend(frameon=False, loc="upper left", ncol=2, handlelength=0.8, columnspacing=0.6, fontsize=6.5)
+    yrs = sorted(int(y) for y in s["hospital"]["by_year"])
+    w = [100 * s["hospital"]["by_year"][str(y)]["waste_rate"] for y in yrs]
+    e = [100 * s["hospital"]["by_year"][str(y)]["shortage_rate"] for y in yrs]
+    b.plot(yrs, w, color=INK, marker="o", label="outdated")
+    b.plot(yrs, e, color=INK, marker="s", linestyle="--", label="emergency")
+    b.axvspan(2015.5, 2018.5, color=GRID, alpha=0.6, lw=0)
+    b.text(2017, 0.6, "test years", ha="center", va="bottom", color=MUTED, fontsize=6)
+    b.set_ylabel("% of demand")
+    b.set_title("(b) Hospital record")
+    b.set_xticks([2008, 2012, 2016], ["2008", "2012", "2016"])
+    b.legend(frameon=False, loc="upper left", ncol=2, handlelength=1.6, columnspacing=0.8, fontsize=6.5)
+    b.set_ylim(0, max(w) * 1.45)
+    fig.tight_layout(w_pad=1.0)
+    _save(fig, "fig_data", cfg)
+
+
+def _frontiers(cfg: Config, m: int) -> dict:
+    wf = pd.read_csv(cfg.out_dir / "walkforward.csv")
+    wf = wf[wf.m == m]
+    g = wf.groupby(["family", "param"])[["waste", "shortage", "demand"]].sum().reset_index()
+    g["s"] = 100 * g.shortage / g.demand
+    g["w"] = 100 * g.waste / g.demand
+    return {f: d.sort_values("s") for f, d in g.groupby("family")}
+
+
+def fig_frontier(cfg: Config) -> None:
+    s = json.loads((cfg.out_dir / "data_summary.json").read_text())
+    fr = _frontiers(cfg, cfg.M_BASE)
+    fig, ax = plt.subplots(figsize=(3.5, 2.6))
+    for fam in ("OPT-DP", "BS-WD", "TEXTBOOK", "RULE"):
+        if fam not in fr:
+            continue
+        d = fr[fam]
+        ax.plot(d.s, d.w, color=COLOR[fam], marker=MARKER[fam], label=LABEL[fam],
+                linestyle="--" if fam == "OPT-DP" else "-", markeredgecolor="white", markeredgewidth=0.5,
+                zorder=3 if fam == "OPT-DP" else 2)
+    h = s["hospital"]["2016-2018"]
+    ax.plot(100 * h["shortage_rate"], 100 * h["waste_rate"], marker="*", color="black", markersize=10,
+            linestyle="none", zorder=4, label="Hospital record")
+    for y in ("2016", "2017", "2018"):
+        r = s["hospital"]["by_year"][y]
+        ax.plot(100 * r["shortage_rate"], 100 * r["waste_rate"], marker="x", color="black",
+                markersize=4, linestyle="none", zorder=4)
+        ax.annotate(y, (100 * r["shortage_rate"], 100 * r["waste_rate"]), xytext=(3, 2),
+                    textcoords="offset points", fontsize=6, color=MUTED)
+    for a in cfg.ALPHAS_FIXED:
+        ax.axvline(100 * a, color=MUTED, linestyle=":", linewidth=0.7, zorder=1)
+    ax.set_xlim(0, 12)
+    top = max(d.w[d.s <= 12].max() for d in fr.values() if (d.s <= 12).any())
+    ax.set_ylim(0, max(top, 100 * h["waste_rate"]) * 1.08)
+    ax.set_xlabel("Shortage rate: emergency units / demand (%)")
+    ax.set_ylabel("Waste rate: outdated units / demand (%)")
+    ax.legend(frameon=False, loc="upper right")
+    fig.tight_layout()
+    _save(fig, "fig_frontier", cfg)
+
+
+def fig_scaling(cfg: Config) -> None:
+    sc = pd.read_csv(cfg.out_dir / "scaling.csv").sort_values("m")
+    fig, ax = plt.subplots(figsize=(3.5, 1.9))
+    ax.plot(sc.m, sc.n_states, color=INK, linewidth=1.0, zorder=1)
+    for status, mk, face in (("solved", "o", INK), ("timeout", "o", "white"), ("count_only", "x", INK)):
+        d = sc[sc.status == status]
+        style = dict(color=INK) if mk == "x" else dict(facecolor=face, edgecolor=INK)
+        ax.scatter(d.m, d.n_states, marker=mk, s=22, zorder=2, **style,
+                   label={"solved": "solved", "timeout": "time limit reached", "count_only": "size only"}[status])
+        for _, r in d.iterrows():
+            if status != "count_only":
+                txt = (f"stopped after {r.seconds / 60:.0f} min" if status == "timeout"
+                       else f"{r.seconds:.0f} s" if r.seconds >= 1 else f"{r.seconds:.2f} s")
+                ax.annotate(txt,
+                            (r.m, r.n_states), xytext=(4, -9), textcoords="offset points",
+                            fontsize=6.5, color=MUTED)
+    ax.set_yscale("log")
+    ax.set_xticks(sc.m)
+    ax.set_xlabel("Remaining shelf life on arrival, m (days)")
+    ax.set_ylabel("States (stationary MDP)")
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    _save(fig, "fig_scaling", cfg)
+
+
+def fig_lp(cfg: Config) -> None:
+    path = cfg.out_dir / "lp_frontier.csv"
+    if not path.exists():
+        return
+    fr = pd.read_csv(path)
+    dp = fr[fr.source == "dp_penalty"].sort_values("shortage_rate")
+    lp = fr[fr.source == "lp_constrained"].sort_values("shortage_rate")
+    fig, ax = plt.subplots(figsize=(3.5, 1.9))
+    ax.plot(100 * lp.shortage_rate, 100 * lp.waste_rate, color="#257de0", label="LP, service constraint")
+    ax.plot(100 * dp.shortage_rate, 100 * dp.waste_rate, color=INK, marker="o", linestyle="none",
+            markersize=4, label="DP, penalty sweep")
+    ax.set_xlabel("Shortage rate (%)")
+    ax.set_ylabel("Waste rate (%)")
+    ax.legend(frameon=False, loc="upper right")
+    fig.tight_layout()
+    _save(fig, "fig_lp", cfg)
+
+
+def run(cfg: Config) -> None:
+    _style()
+    fig_data(cfg)
+    if (cfg.out_dir / "walkforward.csv").exists():
+        fig_frontier(cfg)
+    if (cfg.out_dir / "scaling.csv").exists():
+        fig_scaling(cfg)
+    fig_lp(cfg)
+
+
+if __name__ == "__main__":
+    run(cli_config())

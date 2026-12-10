@@ -31,6 +31,15 @@ class Config:
     BLOCK: int = 7
     out_dir: Path = ROOT / "results"
 
+    @property
+    def fig_dir(self) -> Path:
+        """figures/ for the full run; a private folder for a quick run so it never overwrites the paper's."""
+        return ROOT / "figures" if self.out_dir == ROOT / "results" else self.out_dir / "figures"
+
+    @property
+    def paper_dir(self) -> Path:
+        return ROOT / "paper" if self.out_dir == ROOT / "results" else self.out_dir / "paper"
+
 
 def get_config(quick: bool = False, **overrides) -> Config:
     cfg = Config()
