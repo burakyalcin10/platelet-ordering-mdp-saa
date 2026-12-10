@@ -72,6 +72,27 @@ def test_walkforward_uses_only_previous_year(tmp_path, monkeypatch):
     assert all(years == {y - 1} for y, years in seen)
 
 
+def test_matched_finds_params_whose_text_changes_in_csv(tmp_path, monkeypatch):
+    """A grid value like geomspace(0.25, 64, 12)[9] does not survive the CSV round trip digit for digit."""
+    import numpy as np
+
+    from experiments import exp_matched, exp_walkforward
+    from perishable.policies import BaseStock
+    awkward = float(np.geomspace(0.25, 64, 12)[9])
+
+    def fake(cfg, families, fit, m, year):
+        for fam in ("BS-WD", "RULE"):
+            for k, level in enumerate((12, 16, 22)):
+                yield fam, awkward * (k + 1) / 3, BaseStock(level + (fam == "RULE")), ""
+
+    monkeypatch.setattr(exp_walkforward, "_policies", fake)
+    cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016,), M_LIST=(3,), N_BOOT=20)
+    exp_walkforward.run(cfg)
+    exp_matched.run(cfg)                                   # KeyError before the fix
+    md = pd.read_csv(tmp_path / "matched_diffs.csv")
+    assert set(md.a) == {"BS-WD"} and set(md.b) == {"RULE"}
+
+
 def test_quick_reproduce_creates_outputs(tmp_path):
     import re
 

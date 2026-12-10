@@ -50,11 +50,12 @@ def run(cfg: Config, families=FAMILIES) -> None:
             for fam, param, pol, levels in _policies(cfg, families, fit, m, year):
                 res = replay(pol, df, year, m, cfg.WARMUP)
                 tot = {f: float(res.daily[f][0].sum()) for f in FIELDS}
+                key = f"{fam}|{m}|{param!r}|{year}"     # exact text; a float read back from CSV may differ
                 rows.append({"year": year, "m": m, "family": fam, "param": param, **tot,
                              "waste_rate": tot["waste"] / tot["demand"],
-                             "shortage_rate": tot["shortage"] / tot["demand"], "levels": levels})
+                             "shortage_rate": tot["shortage"] / tot["demand"], "levels": levels, "key": key})
                 for f in FIELDS:
-                    daily[f"{fam}|{m}|{param!r}|{year}|{f}"] = res.daily[f][0]
+                    daily[f"{key}|{f}"] = res.daily[f][0]
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(cfg.out_dir / "walkforward.csv", index=False)
     np.savez_compressed(cfg.out_dir / "walkforward_daily.npz", **daily)

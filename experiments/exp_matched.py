@@ -16,9 +16,10 @@ def load_daily(cfg: Config) -> dict:
     wf = pd.read_csv(cfg.out_dir / "walkforward.csv")
     npz = np.load(cfg.out_dir / "walkforward_daily.npz")
     out: dict = {}
-    for (fam, m, param), _ in wf.groupby(["family", "m", "param"], sort=True):
+    for (fam, m, param), g in wf.groupby(["family", "m", "param"], sort=True):
+        keys = g.set_index("year").key                     # archive keys written by exp_walkforward
         out.setdefault((fam, int(m)), {})[float(param)] = {
-            f: np.concatenate([npz[f"{fam}|{m}|{float(param)!r}|{y}|{f}"] for y in cfg.TEST_YEARS])
+            f: np.concatenate([npz[f"{keys[y]}|{f}"] for y in cfg.TEST_YEARS])
             for f in ("waste", "shortage", "demand")}
     return out
 

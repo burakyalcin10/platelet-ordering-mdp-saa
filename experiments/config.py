@@ -16,7 +16,7 @@ class Config:
     M_BASE: int = 3
     M_LIST: tuple = (2, 3, 4)
     H: float = 0.01
-    P_GRID: tuple = tuple(float(v) for v in np.geomspace(0.25, 64, 12))
+    P_GRID: tuple = tuple(float(2.0 ** k) for k in range(-6, 7))   # 1/64 .. 64; low end reaches 7 % shortage at m = 3, 4
     K_GRID: tuple = tuple(float(v) for v in np.arange(1.0, 3.0001, 0.125))
     Z_GRID: tuple = tuple(float(v) for v in np.linspace(-1.0, 3.0, 17))
     N_PATHS: int = 100

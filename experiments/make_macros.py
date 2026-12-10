@@ -38,6 +38,11 @@ def signed_pp(x: float) -> str:
     return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.1f}"
 
 
+def _frac(p: float) -> str:
+    """Penalties on the 2^k grid as $1/64$ ... $64$."""
+    return f"$1/{1 / p:.0f}$" if p < 1 and float(1 / p).is_integer() else f"{p:g}"
+
+
 def run(cfg: Config) -> None:
     out, paper = cfg.out_dir, cfg.paper_dir
     paper.mkdir(parents=True, exist_ok=True)
@@ -61,13 +66,14 @@ def run(cfg: Config) -> None:
                GapBSWDInMin=num(gap.gap_bswd_in_pct.min()), GapBSWDInMax=num(gap.gap_bswd_in_pct.max()),
                DPSecondsMThree=num(gap.dp_seconds.median()), DPStatesMThree=big(gap.dp_states.iloc[0]),
                DPSimMaxZ=num(((gap.j_dp_sim - gap.g_dp).abs() / gap.j_dp_sim_se).max()),
-               GapPMin=num(gap.p.min(), 2), GapPMax=num(gap.p.max(), 0))
-    rows = gap.iloc[[0, 3, 6, 9, 11]] if len(gap) >= 12 else gap
+               GapPMin=num(gap.p.min(), 3), GapPMax=num(gap.p.max(), 0), NPGrid=str(len(gap)))
+    show = [v for v in (2.0 ** -6, 2.0 ** -3, 1.0, 8.0, 64.0) if v in set(gap.p)]
+    rows = gap[gap.p.isin(show)] if show else gap
     lines = [r"\begin{tabular}{@{}rrrrr@{}}", r"\toprule",
              r"$p$ & $g^*$ & BS & \multicolumn{2}{c}{BS-WD gap (\%)} \\",
              r" & & gap (\%) & in sample & out of sample \\", r"\midrule"]
     for _, r in rows.iterrows():
-        lines.append(f"{r.p:.2f} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {r.gap_bswd_in_pct:.2f} & "
+        lines.append(f"{_frac(r.p)} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {r.gap_bswd_in_pct:.2f} & "
                      f"{r.gap_bswd_crn_pct:.2f} $\\pm$ {1.96 * r.gap_bswd_crn_se_pct:.2f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (paper / "table_gap.tex").write_text("\n".join(lines) + "\n")
