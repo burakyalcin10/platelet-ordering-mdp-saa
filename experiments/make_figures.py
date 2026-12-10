@@ -28,6 +28,7 @@ def _style() -> None:
         "xtick.color": MUTED, "ytick.color": MUTED, "axes.grid": True, "grid.color": GRID,
         "grid.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False,
         "lines.linewidth": 1.2, "lines.markersize": 3, "savefig.bbox": "tight", "pdf.fonttype": 42,
+        "mathtext.fontset": "stix",
     })
 
 
@@ -147,12 +148,17 @@ def fig_lp(cfg: Config) -> None:
     fr = pd.read_csv(path)
     dp = fr[fr.source == "dp_penalty"].sort_values("shortage_rate")
     lp = fr[fr.source == "lp_constrained"].sort_values("shortage_rate")
-    fig, ax = plt.subplots(figsize=(3.5, 1.9))
-    ax.plot(100 * lp.shortage_rate, 100 * lp.waste_rate, color="#257de0", label="LP, service constraint")
-    ax.plot(100 * dp.shortage_rate, 100 * dp.waste_rate, color=INK, marker="o", linestyle="none",
-            markersize=4, label="DP, penalty sweep")
-    ax.set_xlabel("Shortage rate (%)")
-    ax.set_ylabel("Waste rate (%)")
+    fig, ax = plt.subplots(figsize=(3.5, 2.0))
+    ax.plot(100 * lp.shortage_rate, 100 * lp.waste_rate, color=COLOR["BS-WD"], marker="o", markersize=5,
+            linestyle="none", label="LP, one solve per shortage target")   # no line: the frontier between
+    #                                                                          targets is not computed
+    ax.plot(100 * dp.shortage_rate, 100 * dp.waste_rate, color=INK, marker="x", markersize=5,
+            linestyle="none", label="DP, one solve per penalty $p$")
+    ax.set_yscale("log")
+    from matplotlib.ticker import FuncFormatter
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_xlabel("Shortage rate (% of demand)")
+    ax.set_ylabel("Waste rate (%, log)")
     ax.legend(frameon=False, loc="upper right")
     fig.tight_layout()
     _save(fig, "fig_lp", cfg)

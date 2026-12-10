@@ -22,6 +22,12 @@ def num(x: float, nd: int = 1) -> str:
     return NA if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.{nd}f}"
 
 
+def tex_num(x: float, nd: int = 1) -> str:
+    """Like num, with a typeset minus sign."""
+    t = num(float(x), nd)
+    return "$-$" + t[1:] if t.startswith("-") else t
+
+
 def big(n: float) -> str:
     n = int(n)
     if n < 1_000_000:
@@ -30,12 +36,19 @@ def big(n: float) -> str:
     return f"${n / 10**e:.1f}\\times10^{{{e}}}$"
 
 
+def signed_pct(x: float) -> str:
+    v = 100 * x
+    return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.0f}\\%"
+
+
 def signed_pp(x: float) -> str:
     """Difference of two rates in percentage points, with an explicit sign."""
     if x is None or math.isnan(x):
         return NA
     v = 100 * x
-    return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.1f}"
+    if round(abs(v), 2) == 0:
+        return "0.00"
+    return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.2f}"
 
 
 def _frac(p: float) -> str:
@@ -54,16 +67,22 @@ def run(cfg: Config) -> None:
                HospShortTest=pct(te["shortage_rate"]), HospWasteTrain=pct(tr["waste_rate"]),
                HospShortTrain=pct(tr["shortage_rate"]),
                DispersionTest=num(te["var_demand"] / te["mean_demand"]))
+    by = s["hospital"]["by_year"]
+    yoy = [by[str(y)]["mean_demand"] / by[str(y - 1)]["mean_demand"] - 1 for y in cfg.TEST_YEARS]
+    mac.update(DemandChangeMin=signed_pct(min(yoy)), DemandChangeMax=signed_pct(max(yoy)))
     hw = s["hardware"]
     ram = f", {hw['ram_gb']:.0f} GB RAM" if hw.get("ram_gb") else ""
     cpu = (hw.get("processor") or "x86-64").replace("_", "\\_")
     mac["Hardware"] = f"a laptop ({cpu}, {hw['cpu_count']} logical cores{ram}; Python {hw['python']}, NumPy {hw['numpy']})"
     mac.update(NBoot=f"{cfg.N_BOOT:,}".replace(",", "{,}"), NPaths=str(cfg.N_PATHS), NEval=str(cfg.N_EVAL))
 
+    rt = out / "runtimes.json"
+    if rt.exists():
+        mac["RuntimeMinutes"] = str(max(1, round(sum(json.loads(rt.read_text()).values()) / 60)))
     gap = pd.read_csv(out / "gap.csv")
     mac.update(GapBSMin=num(gap.gap_bs_pct.min(), 0), GapBSMax=num(gap.gap_bs_pct.max(), 0),
-               GapBSWDMin=num(gap.gap_bswd_crn_pct.min()), GapBSWDMax=num(gap.gap_bswd_crn_pct.max()),
-               GapBSWDInMin=num(gap.gap_bswd_in_pct.min()), GapBSWDInMax=num(gap.gap_bswd_in_pct.max()),
+               GapBSWDMin=tex_num(gap.gap_bswd_crn_pct.min(), 2), GapBSWDMax=tex_num(gap.gap_bswd_crn_pct.max(), 1),
+               GapBSWDInMin=tex_num(gap.gap_bswd_in_pct.min(), 2), GapBSWDInMax=tex_num(gap.gap_bswd_in_pct.max(), 2),
                DPSecondsMThree=num(gap.dp_seconds.median()), DPStatesMThree=big(gap.dp_states.iloc[0]),
                DPSimMaxZ=num(((gap.j_dp_sim - gap.g_dp).abs() / gap.j_dp_sim_se).max()),
                GapPMin=num(gap.p.min(), 3), GapPMax=num(gap.p.max(), 0), NPGrid=str(len(gap)))
@@ -73,8 +92,8 @@ def run(cfg: Config) -> None:
              r"$p$ & $g^*$ & BS & \multicolumn{2}{c}{BS-WD gap (\%)} \\",
              r" & & gap (\%) & in sample & out of sample \\", r"\midrule"]
     for _, r in rows.iterrows():
-        lines.append(f"{_frac(r.p)} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {r.gap_bswd_in_pct:.2f} & "
-                     f"{r.gap_bswd_crn_pct:.2f} $\\pm$ {1.96 * r.gap_bswd_crn_se_pct:.2f} \\\\")
+        lines.append(f"{_frac(r.p)} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {tex_num(r.gap_bswd_in_pct, 2)} & "
+                     f"{tex_num(r.gap_bswd_crn_pct, 2)} $\\pm$ {1.96 * r.gap_bswd_crn_se_pct:.2f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (paper / "table_gap.tex").write_text("\n".join(lines) + "\n")
 
@@ -94,8 +113,17 @@ def run(cfg: Config) -> None:
     if lp_path.exists():
         lp = pd.read_csv(lp_path)
         lpc = lp[lp.source == "lp_constrained"]
+        lpd = lp[lp.source == "dp_penalty"]
+        ends = []                                   # LP targets placed exactly at a penalty solution's shortage
+        for _, r in lpc.iterrows():
+            same = lpd[(lpd.shortage_rate - r.param).abs() < 1e-12]
+            if len(same):
+                ends.append(abs(r.objective - same.objective.iloc[0]) / same.objective.iloc[0])
         mac.update(LPVars=big(lpc.n_vars.iloc[0]), LPCons=big(lpc.n_cons.iloc[0]),
-                   LPSecondsMax=num(lpc.seconds.max()), LPSecondsMin=num(lpc.seconds.min()))
+                   LPSecondsMax=num(lpc.seconds.max(), 0), LPSecondsMin=num(lpc.seconds.min(), 0),
+                   LPDPSeconds=num(lpd.seconds.median()), LPNTargets=str(len(lpc)),
+                   LPEndRelDiff=(f"$10^{{{int(math.floor(math.log10(max(ends))))}}}$" if ends and max(ends) > 0
+                                 else "machine precision"))
 
     md_path = out / "matched.csv"
     if md_path.exists():
@@ -107,35 +135,42 @@ def run(cfg: Config) -> None:
                 return "AlphaHosp"
             return "Alpha" + ALPHA_WORDS.get(round(100 * a, 1), "ABCDEFGH"[alphas.index(a)])
 
-        for a in alphas:
-            for fam, key in FAM_KEY.items():
-                v = md[(md.m == cfg.M_BASE) & (md.family == fam) & (md.alpha == a)].waste_at_alpha
-                mac[f"Waste{key}{a_tag(a)}"] = pct(float(v.iloc[0])) if len(v) else NA
+        for m in sorted(md.m.unique()):
+            m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+            for a in alphas:
+                for fam, key in FAM_KEY.items():
+                    v = md[(md.m == m) & (md.family == fam) & (md.alpha == a)].waste_at_alpha
+                    if len(v):
+                        mac[f"Waste{key}{a_tag(a)}{m_tag}"] = pct(float(v.iloc[0]), 2)
         for _, r in dd.iterrows():
             m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
             name = f"{FAM_KEY[r.a]}vs{FAM_KEY[r.b]}Diff{a_tag(float(r.alpha))}{m_tag}"
             mac[name] = signed_pp(float(r["diff"]))
             mac[name + "Lo"] = signed_pp(float(r["lo"]))
             mac[name + "Hi"] = signed_pp(float(r["hi"]))
-        head = " & ".join([f"{100 * a:g}\\%" if a != hosp else "hosp." for a in alphas])
+        head = " & ".join([f"{100 * a:g}\\%" if a != hosp else f"{100 * a:.1f}\\% (hospital)" for a in alphas])
+        ncol = len(alphas) + 1
         lines = [r"\begin{tabular}{@{}l" + "r" * len(alphas) + "@{}}", r"\toprule",
                  r"Shortage target & " + head + r" \\", r"\midrule",
-                 r"\multicolumn{" + str(len(alphas) + 1) + r"}{@{}l}{\emph{Waste rate at the target (\%)}}\\"]
+                 r"\multicolumn{" + str(ncol) + r"}{@{}l}{\emph{Waste rate at the target (\%)}}\\"]
         for fam in ("OPT-DP", "BS-WD", "RULE", "TEXTBOOK"):
             vals = [md[(md.m == cfg.M_BASE) & (md.family == fam) & (md.alpha == a)].waste_at_alpha for a in alphas]
-            lines.append(fam + " & " + " & ".join(num(100 * float(v.iloc[0])) if len(v) else NA for v in vals) + r" \\")
-        lines += [r"\midrule", r"\multicolumn{" + str(len(alphas) + 1) + r"}{@{}l}{\emph{Difference in points [95\% CI]}}\\"]
+            lines.append(fam + " & " + " & ".join(num(100 * float(v.iloc[0]), 2) if len(v) else NA for v in vals) + r" \\")
+        lines += [r"\midrule", r"\multicolumn{" + str(ncol) + r"}{@{}l}{\emph{Difference in points, 95\% interval below}}\\"]
         for a_f, b_f in (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")):
-            cells = []
+            est, ci = [], []
             for a in alphas:
                 sel = dd.loc[(dd.m == cfg.M_BASE) & (dd.a == a_f) & (dd.b == b_f) & (dd.alpha == a)]
                 vals = sel[["diff", "lo", "hi"]].to_numpy(dtype=float)
                 if not len(vals) or math.isnan(vals[0, 0]):
-                    cells.append(NA)
+                    est.append(NA)
+                    ci.append("")
                 else:
                     d, lo, hi = (signed_pp(float(v)) for v in vals[0])
-                    cells.append(f"\\shortstack{{{d}\\\\[-1pt]\\scriptsize[{lo}, {hi}]}}")
-            lines.append(f"{a_f} $-$ {b_f} & " + " & ".join(cells) + r" \\")
+                    est.append(d)
+                    ci.append(f"\\scriptsize[{lo}, {hi}]")
+            lines.append(f"{a_f} $-$ {b_f} & " + " & ".join(est) + r" \\")
+            lines.append(" & " + " & ".join(ci) + r" \\[1pt]")
         lines += [r"\bottomrule", r"\end{tabular}"]
         (paper / "table_matched.tex").write_text("\n".join(lines) + "\n")
 
