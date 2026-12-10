@@ -33,3 +33,10 @@ def test_vectorized_over_paths():
     x = np.array([[0, 0], [5, 5]])
     q = Rule(1.0, 0.0).order(x, 0, np.array([[4, 6], [10, 10]]))
     assert q.tolist() == [5, 0]
+
+
+def test_exact_multiple_not_rounded_up():
+    # k * mean is exactly 29 here; computing k * (116 / 7) first gives 29.000000000000004 -> 30
+    hist = np.array([[16, 16, 16, 17, 17, 17, 17]])
+    q = Rule(1.75, 0.0).order(np.zeros((1, 2), dtype=int), 0, hist)
+    assert q.tolist() == [29]

@@ -51,6 +51,10 @@ class Rule:
     avg7 = mean demand of the last (up to) 7 days in ``history``; when ``history`` has no
     columns yet, ``fallback_mean`` (the mean demand of the fitting year) is used instead.
     Order q = max(0, ceil(k * avg7) - units on hand).
+
+    The target is computed as k * sum / n, not k * (sum / n): k is a multiple of 1/8 and the sum is
+    an integer, so k * sum is exact and an integer target stays an integer. The other order can
+    land a hair above an integer (k = 1.75, sum = 116: 29.000000000000004) and order one unit more.
     """
 
     def __init__(self, k: float, fallback_mean: float) -> None:
@@ -58,6 +62,10 @@ class Rule:
         self.fallback_mean = float(fallback_mean)
 
     def order(self, x: np.ndarray, next_weekday: int, history: np.ndarray) -> np.ndarray:
-        # TODO(Burak): implement the rule above (5-10 lines). Return an int64 array of shape (N,).
-        # x.sum(axis=1) is the stock on hand per path; history has shape (N, k) with 0 <= k <= 7.
-        raise NotImplementedError
+        on_hand = x.sum(axis=1)
+        n = history.shape[1]
+        if n == 0:
+            target = np.full(on_hand.shape, self.k * self.fallback_mean)
+        else:
+            target = self.k * history.sum(axis=1) / n
+        return np.maximum(0, np.ceil(target) - on_hand).astype(np.int64)
