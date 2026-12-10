@@ -30,3 +30,17 @@ def test_stationary_metrics_match_dp_value():
     dp = solve_rvi(_pmf()[None, :], m=3, p=4.0, h=0.01)
     st = stationary_metrics(dp.actions[0], _pmf(), m=3)
     assert abs(st["waste"] + 4.0 * st["shortage"] + 0.01 * st["onhand"] - dp.g) < 1e-6
+
+
+def test_balance_matrix_same_in_chunks():
+    """Building the balance constraints in small column chunks (to save memory) changes nothing."""
+    from perishable.dp import transition_tables
+    from perishable.lp import _balance_matrix
+    pmf = _pmf()
+    tr = transition_tables(3, len(pmf) - 1, len(pmf) - 1)
+    whole = _balance_matrix(tr.next_idx, pmf, chunk_nnz=10**9)
+    small = _balance_matrix(tr.next_idx, pmf, chunk_nnz=50)
+    assert whole.shape == small.shape == (tr.next_idx.shape[0] + 1, tr.next_idx.shape[0] * tr.next_idx.shape[1])
+    assert abs(whole - small).max() < 1e-15
+    col = np.asarray(whole.sum(axis=0)).ravel()     # each column: +1 out, -pmf in, +1 normalization row
+    assert np.allclose(col, 2.0 - pmf.sum())

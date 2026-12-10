@@ -38,18 +38,35 @@ def _expected(pmf_row: np.ndarray, m: int):
     return tr, ew, es, eh, float(np.arange(dmax + 1) @ pmf_row)
 
 
+def _balance_matrix(next_idx: np.ndarray, pmf_row: np.ndarray, chunk_nnz: int = 2_000_000) -> sparse.csc_matrix:
+    """Rows 0..S-1: sum_q x(j,q) - sum_{s,q,d} pmf[d] x(s,q) [next(s,q,d) = j]; row S: sum x.
+
+    Built in column chunks with 32-bit indices so the full-size instance (m = 3) fits in memory.
+    """
+    S, Q, D = next_idx.shape
+    n = S * Q
+    nxt = next_idx.reshape(n, D)
+    pmf = np.asarray(pmf_row, float)
+    step = max(1, chunk_nnz // (D + 2))
+    blocks = []
+    for k0 in range(0, n, step):
+        k = np.arange(k0, min(n, k0 + step), dtype=np.int32)
+        local = k - k0
+        rows = np.concatenate([k // Q, nxt[k].ravel(), np.full(len(k), S, dtype=np.int32)])
+        cols = np.concatenate([local, np.repeat(local, D), local])
+        vals = np.concatenate([np.ones(len(k)), -np.tile(pmf, len(k)), np.ones(len(k))])
+        blocks.append(sparse.csc_matrix((vals, (rows, cols)), shape=(S + 1, len(k))))
+    return sparse.hstack(blocks, format="csc")
+
+
 def solve_lp(pmf_row: np.ndarray, m: int, h: float, p: float | None = None,
              alpha: float | None = None) -> LPSolution:
     start = time.perf_counter()
     tr, ew, es, eh, mean_d = _expected(pmf_row, m)
     S, Q, D = tr.next_idx.shape
     n = S * Q
-    k = np.arange(n)
-    # balance: sum_q x(j,q) - sum_{s,q,d} pmf[d] x(s,q) [next(s,q,d) = j] = 0, plus sum x = 1
-    rows = np.concatenate([k // Q, tr.next_idx.reshape(n, D).ravel(), np.full(n, S)])
-    cols = np.concatenate([k, np.repeat(k, D), k])
-    vals = np.concatenate([np.ones(n), -np.tile(np.asarray(pmf_row, float), n), np.ones(n)])
-    A_eq = sparse.csr_matrix((vals, (rows, cols)), shape=(S + 1, n))
+    A_eq = _balance_matrix(tr.next_idx, pmf_row)
+    del tr                                     # the tables are the largest arrays; free them before the solve
     b_eq = np.zeros(S + 1)
     b_eq[S] = 1.0
     c = (ew + h * eh).ravel()
