@@ -77,7 +77,7 @@ the four shortage targets, the hospital's own rate of 7.3%; no policy is fitted 
 
 ## Setup
 
-Python 3.13 (tested with 3.13.5 on Windows 11); package versions are pinned in `requirements.txt`.
+Python 3.13 (tested with 3.13.5 and 3.13.15 on Windows 11); package versions are pinned in `requirements.txt`.
 
 ```bash
 python -m pip install -r requirements.txt

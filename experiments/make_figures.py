@@ -129,6 +129,8 @@ def fig_scaling(cfg: Config) -> None:
     ax.plot(sc.m, sc.n_states, color=INK, linewidth=1.0, zorder=1)
     for status, mk, face in (("solved", "o", INK), ("timeout", "o", "white"), ("count_only", "x", INK)):
         d = sc[sc.status == status]
+        if d.empty:                                  # no legend entry for a status nothing has
+            continue
         style = dict(color=INK) if mk == "x" else dict(facecolor=face, edgecolor=INK)
         ax.scatter(d.m, d.n_states, marker=mk, s=22, zorder=2, **style,
                    label={"solved": "solved", "timeout": "time limit reached", "count_only": "size only"}[status])

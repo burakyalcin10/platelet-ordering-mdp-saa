@@ -81,7 +81,11 @@ def run(cfg: Config) -> None:
 
     rt = out / "runtimes.json"
     if rt.exists():
-        mac["RuntimeMinutes"] = str(max(1, round(sum(json.loads(rt.read_text()).values()) / 60)))
+        times = json.loads(rt.read_text())
+        mac["RuntimeMinutes"] = str(max(1, round(sum(times.values()) / 60)))
+        longest = max(times, key=times.get)              # which step dominates depends on the machine
+        mac["RuntimeLongestStep"] = longest
+        mac["RuntimeLongestShare"] = f"{round(100 * times[longest] / sum(times.values()))}\\%"
     gap = pd.read_csv(out / "gap.csv")
     mac.update(GapBSMin=num(gap.gap_bs_pct.min(), 0), GapBSMax=num(gap.gap_bs_pct.max(), 0),
                GapBSWDMin=tex_num(gap.gap_bswd_crn_pct.min(), 2), GapBSWDMax=tex_num(gap.gap_bswd_crn_pct.max(), 1),
@@ -179,6 +183,11 @@ def run(cfg: Config) -> None:
             mac[name] = signed_pp(float(r["diff"]))
             mac[name + "Lo"] = signed_pp(float(r["lo"]))
             mac[name + "Hi"] = signed_pp(float(r["hi"]))
+        for (fa, fb, m), g in dd.groupby(["a", "b", "m"]):    # largest difference over all targets, no sign
+            largest = 100 * g["diff"].abs().max()
+            m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+            mac[f"{FAM_KEY[fa]}vs{FAM_KEY[fb]}MaxAbsDiff{m_tag}"] = (
+                NA if math.isnan(largest) else f"{largest:.{3 if largest < 0.005 else 2}f}")
         head = " & ".join([f"{100 * a:g}\\%" if a != hosp else f"{100 * a:.1f}\\% (hospital)" for a in alphas])
         ncol = len(alphas) + 1
         lines = [r"\begin{tabular}{@{}l" + "r" * len(alphas) + "@{}}", r"\toprule",

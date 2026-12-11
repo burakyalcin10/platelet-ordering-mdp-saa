@@ -52,9 +52,11 @@ def _panel_methods(ax, cfg: Config) -> None:
     gap = pd.read_csv(cfg.out_dir / "gap.csv")
     ax.plot(sc.m, sc.n_states, color=INK, linewidth=1.0, zorder=1)
     solved = sc[sc.status == "solved"]
-    other = sc[sc.status != "solved"]
+    stopped = sc[sc.status == "timeout"]
+    counted = sc[sc.status == "count_only"]                     # markers as in the scaling figure
     ax.scatter(solved.m, solved.n_states, color=INK, s=20, zorder=2)
-    ax.scatter(other.m, other.n_states, facecolor="white", edgecolor=INK, s=20, zorder=2)
+    ax.scatter(stopped.m, stopped.n_states, facecolor="white", edgecolor=INK, s=20, zorder=2)
+    ax.scatter(counted.m, counted.n_states, marker="x", color=INK, s=20, zorder=2)
     for _, r in solved.iterrows():
         ax.annotate(f"{r.seconds:.0f} s" if r.seconds >= 1 else "<1 s", (r.m, r.n_states),
                     xytext=(6, -2), textcoords="offset points", fontsize=6.5, color=MUTED)

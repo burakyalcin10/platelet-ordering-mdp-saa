@@ -1,6 +1,6 @@
 """Re-create every number, table and figure in the paper from the raw data.
 
-    python reproduce.py            # full run (about 8 min, half of it the walk-forward replay)
+    python reproduce.py            # full run (about 8 min, most of it the walk-forward replay)
     python reproduce.py --quick    # smoke run, written to results/quick/ only
 
 Each step reads only data/ and what earlier steps wrote to results/.

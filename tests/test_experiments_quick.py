@@ -151,3 +151,23 @@ def test_paper_uses_only_defined_macros():
     defined = set(re.findall(r"\\newcommand\{\\(\w+)\}", gen.read_text()))
     missing = sorted(used - builtin - defined)
     assert not missing, missing
+
+
+def test_macros_for_longest_step_and_largest_dp_difference(tmp_path):
+    """Run-time sentence and the m = 4 OPT-DP vs BS-WD bound come from results/, not from typed text."""
+    import re
+    import shutil
+
+    from experiments import make_macros
+    from experiments.config import ROOT
+    for f in (ROOT / "results").glob("*"):
+        if f.suffix in (".csv", ".json"):
+            shutil.copy(f, tmp_path / f.name)
+    make_macros.run(get_config(out_dir=tmp_path))
+    mac = dict(re.findall(r"\\newcommand\{\\(\w+)\}\{(.*)\}", (tmp_path / "paper" / "macros.tex").read_text()))
+    times = json.loads((tmp_path / "runtimes.json").read_text())
+    assert mac["RuntimeLongestStep"] == max(times, key=times.get)
+    assert mac["RuntimeLongestShare"] == f"{round(100 * max(times.values()) / sum(times.values()))}\\%"
+    dd = pd.read_csv(tmp_path / "matched_diffs.csv")
+    big = 100 * dd[(dd.a == "OPT-DP") & (dd.b == "BS-WD") & (dd.m == 4)]["diff"].abs().max()
+    assert mac["OptDPvsBSWDMaxAbsDiffMFour"] == f"{big:.{3 if big < 0.005 else 2}f}"
