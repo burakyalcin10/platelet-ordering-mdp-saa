@@ -14,8 +14,10 @@ def test_quick_gap_and_data_run(tmp_path):
     summary = json.loads((tmp_path / "data_summary.json").read_text())
     assert round(summary["hospital"]["2016-2018"]["waste_rate"], 4) == 0.1168
     assert "hardware" in summary
+    assert summary["hardware"]["cpu_name"].strip()               # readable name, not only a CPU family code
     gap = pd.read_csv(tmp_path / "gap.csv")
-    assert len(gap) == 4
+    assert set(gap.m) == set(cfg.GAP_M_LIST)
+    assert len(gap) == len(cfg.P_GRID) * len(cfg.GAP_M_LIST)
     assert not gap.hit_bound.any()
     assert ((gap.j_dp_sim - gap.g_dp).abs() < 3 * gap.j_dp_sim_se + 1e-3).all()
 
@@ -171,3 +173,24 @@ def test_macros_for_longest_step_and_largest_dp_difference(tmp_path):
     dd = pd.read_csv(tmp_path / "matched_diffs.csv")
     big = 100 * dd[(dd.a == "OPT-DP") & (dd.b == "BS-WD") & (dd.m == 4)]["diff"].abs().max()
     assert mac["OptDPvsBSWDMaxAbsDiffMFour"] == f"{big:.{3 if big < 0.005 else 2}f}"
+    gap = pd.read_csv(tmp_path / "gap.csv")                       # base-case macros use m = 3 rows only
+    assert mac["GapBSWDMax"] == f"{gap[gap.m == 3].gap_bswd_crn_pct.max():.1f}"
+    assert mac["GapBSWDMaxAll"] == f"{gap.gap_bswd_crn_pct.max():.1f}"
+    for m, word in ((2, "Two"), (4, "Four")):
+        assert mac[f"GapBSWDMaxM{word}"] == f"{gap[gap.m == m].gap_bswd_crn_pct.max():.1f}"
+    table = (tmp_path / "paper" / "table_gap.tex").read_text()
+    assert all(f"$m={m}$" in table for m in sorted(set(gap.m)))
+
+
+def test_gap_rows_of_one_shelf_life_do_not_depend_on_the_others(tmp_path):
+    """Adding shelf lives to the gap experiment must leave the base-case rows exactly as they were."""
+    from experiments import exp_gap
+    timing = ["dp_seconds"]
+    one = get_config(quick=True, out_dir=tmp_path / "one", GAP_M_LIST=(3,))
+    two = get_config(quick=True, out_dir=tmp_path / "two", GAP_M_LIST=(2, 3))
+    exp_gap.run(one)
+    exp_gap.run(two)
+    a = pd.read_csv(tmp_path / "one" / "gap.csv").drop(columns=timing).reset_index(drop=True)
+    b = pd.read_csv(tmp_path / "two" / "gap.csv")
+    b = b[b.m == 3].drop(columns=timing).reset_index(drop=True)
+    pd.testing.assert_frame_equal(a, b)

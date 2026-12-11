@@ -17,7 +17,7 @@ def test_checksum():
     assert hashlib.sha256(DATA_PATH.read_bytes()).hexdigest() == DATA_SHA256
 
 
-def test_hospital_rates_match_spec():
+def test_hospital_rates_match_the_record():
     df = load_aachen()
     r = hospital_rates(df, [2016, 2017, 2018])
     assert round(r["waste_rate"], 4) == 0.1168

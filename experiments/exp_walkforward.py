@@ -1,4 +1,4 @@
-"""Walk-forward test: fit on year Y-1 only, replay on the real demand of year Y (spec 5.1, 5.6)."""
+"""Walk-forward test: fit on year Y-1 only, replay on the real demand of year Y."""
 from __future__ import annotations
 
 import time

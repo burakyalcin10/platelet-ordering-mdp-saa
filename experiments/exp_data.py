@@ -13,6 +13,24 @@ from experiments.config import Config, cli_config
 from perishable.data import hospital_rates, load_aachen
 
 
+def _cpu_name() -> str:
+    """Processor name as the OS reports it (e.g. "AMD Ryzen 7 ..."); platform.processor() if unknown."""
+    try:
+        if sys.platform == "win32":
+            import winreg
+            key = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+                return str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
+        if sys.platform.startswith("linux"):
+            with open("/proc/cpuinfo", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+
 def _ram_gb() -> float | None:
     try:
         class MEMSTAT(ctypes.Structure):
@@ -44,7 +62,7 @@ def run(cfg: Config) -> None:
     }
     out["days"] = int(len(df))
     out["hardware"] = {
-        "processor": platform.processor(), "platform": platform.platform(),
+        "processor": platform.processor(), "cpu_name": _cpu_name(), "platform": platform.platform(),
         "cpu_count": os.cpu_count(), "ram_gb": _ram_gb(),
         "python": sys.version.split()[0], "numpy": np.__version__,
     }

@@ -1,6 +1,7 @@
-"""Optimality gap of BS and BS-WD against the exact DP (2015 fit, m = M_BASE).
+"""Optimality gap of BS and BS-WD against the exact DP (2015 fit, every m in GAP_M_LIST).
 
-In-sample = the N_PATHS paths the SAA search used; out-of-sample = N_EVAL fresh paths.
+In-sample = the N_PATHS paths the SAA search used; out-of-sample = N_EVAL fresh paths. The same
+demand paths serve every shelf life, so adding an m leaves the rows of the others unchanged.
 The DP policy is simulated on the out-of-sample paths to verify the DP value g*.
 """
 from __future__ import annotations
@@ -18,15 +19,22 @@ from perishable.sim import mean_cost, simulate
 
 
 def run(cfg: Config) -> None:
-    m, T = cfg.M_BASE, cfg.WARMUP + cfg.HORIZON
+    T = cfg.WARMUP + cfg.HORIZON
     fit = year_frame(load_aachen(), cfg.GAP_FIT_YEAR)
     wd = fit_weekday(fit.demand.values, fit.weekday.values)
     pmf = pmf_table(wd)
     dmax = pmf.shape[1] - 1
     paths_in = sample_paths(wd, 0, cfg.N_PATHS, T, rng(cfg, cfg.GAP_FIT_YEAR, 0))
     paths_out = sample_paths(wd, 0, cfg.N_EVAL, T, rng(cfg, cfg.GAP_FIT_YEAR, 1))
-    ev = dict(start_weekday=0, m=m, warmup=cfg.WARMUP, h=cfg.H)
+    rows = []
+    for m in cfg.GAP_M_LIST:
+        rows += _rows_for(cfg, m, pmf, dmax, paths_in, paths_out)
+    cfg.out_dir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(cfg.out_dir / "gap.csv", index=False)
 
+
+def _rows_for(cfg: Config, m: int, pmf, dmax: int, paths_in, paths_out) -> list[dict]:
+    ev = dict(start_weekday=0, m=m, warmup=cfg.WARMUP, h=cfg.H)
     rows = []
     for p in cfg.P_GRID:
         sol = solve_rvi(pmf, m=m, p=p, h=cfg.H)
@@ -39,7 +47,7 @@ def run(cfg: Config) -> None:
         j_wd_out = float(c_wd.mean())
         paired = c_wd - c                      # same paths (CRN): BS-WD minus DP policy
         rows.append({
-            "p": p, "g_dp": sol.g, "j_dp_sim": c.mean(), "j_dp_sim_se": c.std(ddof=1) / np.sqrt(len(c)),
+            "m": m, "p": p, "g_dp": sol.g, "j_dp_sim": c.mean(), "j_dp_sim_se": c.std(ddof=1) / np.sqrt(len(c)),
             "j_bs_in": j_bs_in, "j_bs_out": j_bs_out, "j_bswd_in": j_wd_in, "j_bswd_out": j_wd_out,
             "gap_bs_pct": 100 * (j_bs_out - sol.g) / sol.g, "gap_bswd_pct": 100 * (j_wd_out - sol.g) / sol.g,
             "j_dp_in": c_in.mean(),
@@ -50,8 +58,7 @@ def run(cfg: Config) -> None:
             "dp_seconds": sol.seconds, "dp_states": sol.n_states * pmf.shape[0], "hit_bound": sol.hit_bound,
             "dp_cycles": sol.cycles, "dp_status": sol.status,
         })
-    cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows).to_csv(cfg.out_dir / "gap.csv", index=False)
+    return rows
 
 
 if __name__ == "__main__":

@@ -41,8 +41,8 @@ def _panel_lots(ax) -> None:
     ax.text(0.5, 0.95, "each day every unit loses one day of life", ha="center", fontsize=7, color=MUTED)
     _arrow(ax, (0.74, y - 0.02), (0.74, 0.30))
     ax.text(0.74, 0.26, "demand is served\noldest first", ha="center", va="top", fontsize=7, color=INK)
-    ax.text(0.27, 0.26, "too little stock:\nemergency delivery", ha="center", va="top", fontsize=7, color=INK)
-    _arrow(ax, (0.27, 0.30), (0.27, y - 0.02))
+    ax.text(0.15, 0.26, "too little stock:\nemergency delivery", ha="center", va="top", fontsize=7, color=INK)
+    _arrow(ax, (0.36, 0.205), (0.57, 0.205))      # emergency units go straight to the patient, not into stock
     ax.text(0.5, -0.05, "Trade-off: waste versus shortage", ha="center", va="top", fontsize=7.5, color=INK,
             weight="bold")
 
@@ -72,8 +72,10 @@ def _panel_methods(ax, cfg: Config) -> None:
     ax.text(sc.m.max() + 0.3, sc.n_states.min() * 3, "simulation +\nweekday base stock",
             fontsize=7, color=INK, ha="right", va="bottom")
     ax.set_xlim(sc.m.min() - 0.4, sc.m.max() + 0.4)
+    ms = sorted(set(gap.m)) if "m" in gap else [int(cfg.M_BASE)]
+    span = f"m = {ms[0]}" if len(ms) == 1 else f"m = {ms[0]}–{ms[-1]}"
     ax.text(0.5, -0.27, f"Base stock with seven weekday levels costs at most\n"
-            f"{gap.gap_bswd_crn_pct.max():.1f} % more than the optimum (m = 3)", transform=ax.transAxes,
+            f"{gap.gap_bswd_crn_pct.max():.1f} % more than the optimum ({span})", transform=ax.transAxes,
             ha="center", va="top", fontsize=7, color=INK)
 
 
@@ -97,7 +99,7 @@ def _panel_result(ax, cfg: Config, s: dict) -> None:
     ax.set_title("3  Result on 2016–2018 (m = 3)", loc="left", fontsize=10, weight="bold", color=INK)
     ax.text(0.4, -0.27, f"Policies fitted on the previous year only. The hospital's\n"
             f"record ({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage) lies "
-            "far above\nevery model frontier: a gap from the model's single\nproduct and assumed shelf life",
+            "far above\nevery model frontier; our experiments do not explain\nthis gap, and we do not read it as a saving",
             transform=ax.transAxes, ha="center", va="top", fontsize=7, color=INK)
 
 

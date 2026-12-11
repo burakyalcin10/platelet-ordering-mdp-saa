@@ -27,6 +27,8 @@ def num(x: float, nd: int = 1) -> str:
 def tex_num(x: float, nd: int = 1) -> str:
     """Like num, with a typeset minus sign."""
     t = num(float(x), nd)
+    if t.startswith("-") and float(t) == 0:             # -0.04 at one decimal is 0.0, not "-0.0"
+        t = t[1:]
     return "$-$" + t[1:] if t.startswith("-") else t
 
 
@@ -75,7 +77,7 @@ def run(cfg: Config) -> None:
     mac.update(DemandChangeMin=signed_pct(min(yoy)), DemandChangeMax=signed_pct(max(yoy)))
     hw = s["hardware"]
     ram = f", {hw['ram_gb']:.0f} GB RAM" if hw.get("ram_gb") else ""
-    cpu = (hw.get("processor") or "x86-64").replace("_", "\\_")
+    cpu = (hw.get("cpu_name") or hw.get("processor") or "x86-64").replace("_", "\\_")
     mac["Hardware"] = f"a computer ({cpu}, {hw['cpu_count']} logical cores{ram}; Python {hw['python']}, NumPy {hw['numpy']})"
     mac.update(NBoot=f"{cfg.N_BOOT:,}".replace(",", "{,}"), NPaths=str(cfg.N_PATHS), NEval=str(cfg.N_EVAL))
 
@@ -86,7 +88,10 @@ def run(cfg: Config) -> None:
         longest = max(times, key=times.get)              # which step dominates depends on the machine
         mac["RuntimeLongestStep"] = longest
         mac["RuntimeLongestShare"] = f"{round(100 * times[longest] / sum(times.values()))}\\%"
-    gap = pd.read_csv(out / "gap.csv")
+    gap_all = pd.read_csv(out / "gap.csv")
+    if "m" not in gap_all:                               # files written before the gap covered several m
+        gap_all = gap_all.assign(m=cfg.M_BASE)
+    gap = gap_all[gap_all.m == cfg.M_BASE]               # Table I and the base-case macros
     mac.update(GapBSMin=num(gap.gap_bs_pct.min(), 0), GapBSMax=num(gap.gap_bs_pct.max(), 0),
                GapBSWDMin=tex_num(gap.gap_bswd_crn_pct.min(), 2), GapBSWDMax=tex_num(gap.gap_bswd_crn_pct.max(), 1),
                GapBSWDInMin=tex_num(gap.gap_bswd_in_pct.min(), 2), GapBSWDInMax=tex_num(gap.gap_bswd_in_pct.max(), 2),
@@ -98,6 +103,18 @@ def run(cfg: Config) -> None:
                GapBSWDMaxHi=tex_num((gap.gap_bswd_crn_pct + 1.96 * gap.gap_bswd_crn_se_pct).max(), 1))
     if "dp_cycles" in gap:
         mac["DPCyclesMax"] = str(int(gap.dp_cycles.max()))
+    for m, g in gap_all.groupby("m"):                    # every shelf life of the gap experiment
+        w = NUM_WORDS[int(m)]
+        mac.update({f"GapBSWDMaxM{w}": tex_num(g.gap_bswd_crn_pct.max(), 1),
+                    f"GapBSWDOutMeanM{w}": tex_num(g.gap_bswd_crn_pct.mean(), 2),
+                    f"GapBSWDInMinM{w}": tex_num(g.gap_bswd_in_pct.min(), 1),
+                    f"GapBSWDInMinM{w}Abs": num(abs(g.gap_bswd_in_pct.min()), 1),
+                    f"GapBSWDMaxHiM{w}": tex_num((g.gap_bswd_crn_pct + 1.96 * g.gap_bswd_crn_se_pct).max(), 1),
+                    f"GapBSMinM{w}": num(g.gap_bs_pct.min(), 0), f"GapBSMaxM{w}": num(g.gap_bs_pct.max(), 0)})
+    mac.update(GapBSWDMaxAll=tex_num(gap_all.gap_bswd_crn_pct.max(), 1),
+               GapBSWDMaxHiAll=tex_num((gap_all.gap_bswd_crn_pct + 1.96 * gap_all.gap_bswd_crn_se_pct).max(), 1),
+               GapBSMinAll=num(gap_all.gap_bs_pct.min(), 0), GapBSMaxAll=num(gap_all.gap_bs_pct.max(), 0),
+               GapMMin=str(int(gap_all.m.min())), GapMMax=str(int(gap_all.m.max())))
     show = [v for v in (2.0 ** -6, 2.0 ** -3, 1.0, 8.0, 64.0) if v in set(gap.p)]
     rows = gap[gap.p.isin(show)] if show else gap
     lines = [r"\begin{tabular}{@{}rrrrr@{}}", r"\toprule",
@@ -106,6 +123,12 @@ def run(cfg: Config) -> None:
     for _, r in rows.iterrows():
         lines.append(f"{_frac(r.p)} & {r.g_dp:.3f} & {r.gap_bs_pct:.1f} & {tex_num(r.gap_bswd_in_pct, 2)} & "
                      f"{tex_num(r.gap_bswd_crn_pct, 2)} $\\pm$ {1.96 * r.gap_bswd_crn_se_pct:.2f} \\\\")
+    if gap_all.m.nunique() > 1:                          # largest gap over all penalties, per shelf life
+        lines += [r"\midrule", r"\multicolumn{5}{@{}l}{\emph{Largest over all penalties}} \\"]
+        for m, g in gap_all.groupby("m"):
+            top = g.loc[g.gap_bswd_crn_pct.idxmax()]
+            lines.append(f"$m={int(m)}$ & & {g.gap_bs_pct.max():.1f} & {tex_num(g.gap_bswd_in_pct.max(), 2)} & "
+                         f"{tex_num(top.gap_bswd_crn_pct, 2)} $\\pm$ {1.96 * top.gap_bswd_crn_se_pct:.2f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (paper / "table_gap.tex").write_text("\n".join(lines) + "\n")
 

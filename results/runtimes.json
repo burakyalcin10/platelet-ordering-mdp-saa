@@ -1,11 +1,11 @@
 {
- "data summary": 0.0,
- "optimality gap (DP vs SAA)": 12.5,
- "DP scaling": 6.6,
- "constrained LP frontier": 156.8,
- "walk-forward replay": 270.2,
- "matched-service comparison": 4.1,
- "figures": 1.6,
- "paper macros and tables": 0.0,
- "graphical abstract": 0.6
+ "data summary": 0.1,
+ "optimality gap (DP vs SAA)": 235.1,
+ "DP scaling": 18.2,
+ "constrained LP frontier": 438.0,
+ "walk-forward replay": 625.4,
+ "matched-service comparison": 10.5,
+ "figures": 4.0,
+ "paper macros and tables": 0.1,
+ "graphical abstract": 1.4
 }

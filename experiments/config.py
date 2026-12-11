@@ -1,4 +1,4 @@
-"""All experiment constants (spec sections 5.2-5.6)."""
+"""All experiment constants."""
 from __future__ import annotations
 
 import argparse
@@ -26,6 +26,7 @@ class Config:
     SEED: int = 20261210
     TEST_YEARS: tuple = (2016, 2017, 2018)
     GAP_FIT_YEAR: int = 2015
+    GAP_M_LIST: tuple = (2, 3, 4)                                  # shelf lives of the gap experiment
     ALPHAS_FIXED: tuple = (0.01, 0.025, 0.05)
     N_BOOT: int = 2000
     BLOCK: int = 7
@@ -44,7 +45,7 @@ class Config:
 def get_config(quick: bool = False, **overrides) -> Config:
     cfg = Config()
     if quick:
-        cfg = dataclasses.replace(cfg, P_GRID=(0.5, 2.0, 8.0, 32.0), N_PATHS=20, N_EVAL=50,
+        cfg = dataclasses.replace(cfg, P_GRID=(0.5, 2.0, 8.0, 32.0), N_PATHS=20, N_EVAL=50, GAP_M_LIST=(2, 3),
                                   K_GRID=(1.0, 1.5, 2.0, 2.5, 3.0), Z_GRID=(-1.0, 0.0, 1.0, 2.0, 3.0),
                                   N_BOOT=200, out_dir=ROOT / "results" / "quick")
     return dataclasses.replace(cfg, **overrides) if overrides else cfg

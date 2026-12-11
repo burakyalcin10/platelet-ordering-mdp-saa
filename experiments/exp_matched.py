@@ -1,4 +1,4 @@
-"""Matched-service comparison on the pooled test years (spec 5.6, main criterion)."""
+"""Matched-service comparison on the pooled test years (the main criterion of the paper)."""
 from __future__ import annotations
 
 import numpy as np
