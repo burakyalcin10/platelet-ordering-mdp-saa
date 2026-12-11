@@ -97,9 +97,7 @@ def fig_frontier(cfg: Config) -> None:
             zero = fr[fam][fr[fam].w <= 0]
             if len(zero) and zero.s.min() < 12:              # say so, or the line just leaves the panel
                 s0 = float(zero.s.min())
-                vis = d[d.w >= 0.01]                         # arrow to where the line leaves the panel
-                xy = (float(vis.s.iloc[-1]), float(vis.w.iloc[-1])) if len(vis) else (s0, 0.01)
-                ax.annotate(f"{fam}: no waste from\n{s0:.1f} % shortage on", xy=xy, xytext=(0.2, 0.45),
+                ax.annotate(f"{fam}: no waste from\n{s0:.1f} % shortage on", xy=(s0, 0.01), xytext=(0.2, 0.45),
                             textcoords="axes fraction", fontsize=6.5, color=COLOR[fam], va="center",
                             arrowprops=dict(arrowstyle="-|>", color=COLOR[fam], lw=0.6, mutation_scale=6,
                                             shrinkA=1, shrinkB=2))

@@ -59,7 +59,8 @@ paper (a laptop with an AMD processor, family 23 model 96, 16 logical cores, 15.
 121 s in this one); the results do not.
 
 All randomness comes from one seed (`experiments/config.py`, `SEED`), split into independent
-streams per experiment, so two runs give identical files.
+streams per experiment, so two runs give identical results; only the recorded run times
+(timing columns, `results/runtimes.json`) and file dates inside the PDF figures change.
 
 ## Where things are
 

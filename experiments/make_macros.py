@@ -48,9 +48,10 @@ def signed_pp(x: float) -> str:
     if x is None or math.isnan(x):
         return NA
     v = 100 * x
-    if round(abs(v), 2) == 0:
+    if abs(v) < 1e-9:
         return "0.00"
-    return f"{'+' if v > 0 else '$-$' if v < 0 else ''}{abs(v):.2f}"
+    nd = 3 if abs(v) < 0.005 else 2            # -0.003 must not print like an exact zero
+    return f"{'+' if v > 0 else '$-$'}{abs(v):.{nd}f}"
 
 
 def _frac(p: float) -> str:
@@ -87,7 +88,12 @@ def run(cfg: Config) -> None:
                GapBSWDInMin=tex_num(gap.gap_bswd_in_pct.min(), 2), GapBSWDInMax=tex_num(gap.gap_bswd_in_pct.max(), 2),
                DPSecondsMThree=num(gap.dp_seconds.median()), DPStatesMThree=big(gap.dp_states.iloc[0]),
                DPSimMaxZ=num(((gap.j_dp_sim - gap.g_dp).abs() / gap.j_dp_sim_se).max()),
-               GapPMin=num(gap.p.min(), 3), GapPMax=num(gap.p.max(), 0), NPGrid=str(len(gap)))
+               GapPMin=num(gap.p.min(), 3), GapPMax=num(gap.p.max(), 0), NPGrid=str(len(gap)),
+               GapBSWDInMean=tex_num(gap.gap_bswd_in_pct.mean(), 2),
+               GapBSWDOutMean=tex_num(gap.gap_bswd_crn_pct.mean(), 2),
+               GapBSWDMaxHi=tex_num((gap.gap_bswd_crn_pct + 1.96 * gap.gap_bswd_crn_se_pct).max(), 1))
+    if "dp_cycles" in gap:
+        mac["DPCyclesMax"] = str(int(gap.dp_cycles.max()))
     show = [v for v in (2.0 ** -6, 2.0 ** -3, 1.0, 8.0, 64.0) if v in set(gap.p)]
     rows = gap[gap.p.isin(show)] if show else gap
     lines = [r"\begin{tabular}{@{}rrrrr@{}}", r"\toprule",
@@ -108,6 +114,7 @@ def run(cfg: Config) -> None:
                 mac[f"ScaleSecM{word}"] = num(sc.loc[m, "seconds"], 1 if sc.loc[m, "seconds"] < 100 else 0)
                 mac[f"ScaleCyclesM{word}"] = str(int(sc.loc[m, "cycles"]))
     mac["ScaleLevels"] = str(int(sc.loc[2, "n_states"])) if 2 in sc.index else NA
+    mac["ScaleLevelsApprox"] = str(int(round(int(sc.loc[2, "n_states"]), -1))) if 2 in sc.index else NA
     mac["ScaleStatusMFour"] = ("solved" if 4 in sc.index and sc.loc[4, "status"] == "solved"
                                else "stopped at the 30-minute limit")
 
@@ -159,6 +166,10 @@ def run(cfg: Config) -> None:
                 m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
                 mac[f"RuleZeroWasteShort{m_tag}"] = (pct(float((zero.shortage / zero.demand).min()), 1)
                                                      if len(zero) else NA)
+            if "fit_seconds" in wf:                # what SAA costs per penalty and year, by shelf life
+                for m, g in wf[(wf.family == "BS-WD") & wf.fit_seconds.notna()].groupby("m"):
+                    mac[f"SAASecM{NUM_WORDS[int(m)]}"] = num(g.fit_seconds.median(), 1)
+                    mac[f"SAAEvalsM{NUM_WORDS[int(m)]}"] = str(int(round(g.fit_iterations.median())))
         for _, r in dd.iterrows():
             m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
             name = f"{FAM_KEY[r.a]}vs{FAM_KEY[r.b]}Diff{a_tag(float(r.alpha))}{m_tag}"

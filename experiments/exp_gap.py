@@ -48,6 +48,7 @@ def run(cfg: Config) -> None:
             "gap_bswd_crn_se_pct": 100 * paired.std(ddof=1) / np.sqrt(len(paired)) / c.mean(),
             "S_bs": s_bs, "S_bswd": "-".join(str(int(v)) for v in s_wd),
             "dp_seconds": sol.seconds, "dp_states": sol.n_states * pmf.shape[0], "hit_bound": sol.hit_bound,
+            "dp_cycles": sol.cycles, "dp_status": sol.status,
         })
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(cfg.out_dir / "gap.csv", index=False)

@@ -1,6 +1,8 @@
 """Walk-forward test: fit on year Y-1 only, replay on the real demand of year Y (spec 5.1, 5.6)."""
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pandas as pd
 
@@ -24,14 +26,20 @@ def _policies(cfg: Config, families, fit, m: int, year: int):
         for p in cfg.P_GRID:
             sol = solve_rvi(pmf, m=m, p=p, h=cfg.H)
             assert not sol.hit_bound, f"DP order bound hit (year {year}, p {p})"
-            yield "OPT-DP", p, DPPolicy(sol, m), ""
+            assert sol.status == "solved", f"DP did not converge (year {year}, p {p}): {sol.status}"
+            pol = DPPolicy(sol, m)
+            pol.fit_cost = {"fit_seconds": sol.seconds, "fit_iterations": sol.cycles}
+            yield "OPT-DP", p, pol, ""
     if "BS-WD" in families:
         paths = sample_paths(wd, 0, cfg.N_PATHS, cfg.WARMUP + cfg.HORIZON, rng(cfg, year, m))
         ev = dict(start_weekday=0, m=m, warmup=cfg.WARMUP, h=cfg.H)
         for p in cfg.P_GRID:
+            t0 = time.perf_counter()
             s0, _ = optimize_base_stock(paths, p=p, s_max=dmax, **ev)
-            S, _, _ = optimize_weekday_base_stock(paths, p=p, s_init=s0, s_max=dmax, **ev)
-            yield "BS-WD", p, WeekdayBaseStock(S), "-".join(str(int(v)) for v in S)
+            S, _, n_evals = optimize_weekday_base_stock(paths, p=p, s_init=s0, s_max=dmax, **ev)
+            pol = WeekdayBaseStock(S)
+            pol.fit_cost = {"fit_seconds": time.perf_counter() - t0, "fit_iterations": n_evals}
+            yield "BS-WD", p, pol, "-".join(str(int(v)) for v in S)
     if "RULE" in families:
         for k in cfg.K_GRID:
             yield "RULE", k, Rule(k, float(fit.demand.mean())), ""
@@ -53,7 +61,8 @@ def run(cfg: Config, families=FAMILIES) -> None:
                 key = f"{fam}|{m}|{param!r}|{year}"     # exact text; a float read back from CSV may differ
                 rows.append({"year": year, "m": m, "family": fam, "param": param, **tot,
                              "waste_rate": tot["waste"] / tot["demand"],
-                             "shortage_rate": tot["shortage"] / tot["demand"], "levels": levels, "key": key})
+                             "shortage_rate": tot["shortage"] / tot["demand"], "levels": levels, "key": key,
+                             **getattr(pol, "fit_cost", {})})   # DP: seconds, sweeps; BS-WD: seconds, evaluations
                 for f in FIELDS:
                     daily[f"{key}|{f}"] = res.daily[f][0]
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
