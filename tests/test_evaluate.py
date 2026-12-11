@@ -54,3 +54,18 @@ def test_bootstrap_identical_families_zero():
 def test_bootstrap_shift_detected():
     point, lo, hi = bootstrap_diff(_family(), _family(1.0), 0.15, seed=1, n_boot=200)
     assert np.isclose(point, -0.1) and hi < 0 and lo <= point <= hi
+
+
+def test_bootstrap_pairs_the_same_weeks():
+    """A day-to-day shock common to both families cancels only if both get the same resampled weeks."""
+    rng, T = np.random.default_rng(0), 364
+    shock = rng.gamma(2.0, 2.0, T)
+
+    def fam(extra, e):
+        return {float(k): {"demand": np.full(T, 10.0), "shortage": np.full(T, float(k)),
+                           "waste": 4.0 - k + extra + e} for k in range(5)}
+
+    _, lo, hi = bootstrap_diff(fam(0.0, shock), fam(1.0, shock), 0.15, seed=1, n_boot=200)
+    assert hi - lo < 1e-9
+    _, lo2, hi2 = bootstrap_diff(fam(0.0, shock), fam(1.0, rng.permutation(shock)), 0.15, seed=1, n_boot=200)
+    assert hi2 - lo2 > 0.01                      # the test can tell: no common shock, wide interval

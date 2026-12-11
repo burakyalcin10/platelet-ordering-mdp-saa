@@ -61,3 +61,14 @@ def test_chunked_path_matches_stored(monkeypatch):
     chunked = solve_rvi(pmf, m=3, p=4.0, h=0.01)
     assert abs(stored.g - chunked.g) < 1e-9
     assert np.array_equal(stored.actions, chunked.actions)
+
+
+def test_hit_bound_flag_fires_at_the_default_bound():
+    pmf = np.zeros((1, 6))
+    pmf[0, 5] = 1.0                                            # demand is always 5 = dmax: order 5 every day
+    assert solve_rvi(pmf, m=2, p=8.0, h=0.01).hit_bound is True
+
+
+def test_status_reports_unconverged_run():
+    sol = solve_rvi(pmf_table(_small_weekly()), m=3, p=4.0, h=0.01, max_cycles=1)
+    assert sol.status == "max_cycles"

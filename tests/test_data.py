@@ -29,3 +29,11 @@ def test_hospital_rates_match_spec():
 
 def test_year_frame_2016_has_366_days():
     assert len(year_frame(load_aachen(), 2016)) == 366
+
+
+def test_load_refuses_a_changed_file(tmp_path):
+    import pytest
+    changed = tmp_path / "changed.csv"
+    changed.write_bytes(DATA_PATH.read_bytes() + b"\n")      # parses the same, but is not the published file
+    with pytest.raises(ValueError, match="SHA-256"):
+        load_aachen(changed)

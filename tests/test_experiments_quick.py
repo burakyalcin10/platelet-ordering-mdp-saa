@@ -43,10 +43,14 @@ def test_quick_lp_frontier(tmp_path):
     assert (lp.shortage_rate <= lp.param + 1e-8).all()
 
 
-def test_quick_walkforward_and_matched(tmp_path):
+def test_quick_walkforward_and_matched(tmp_path, monkeypatch):
     from experiments import exp_matched, exp_walkforward
+    fitted_on = []
+    orig = exp_walkforward.fit_window
+    monkeypatch.setattr(exp_walkforward, "fit_window", lambda df, y: fitted_on.append(set((w := orig(df, y)).year)) or w)
     cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016,), M_LIST=(3,))
     exp_walkforward.run(cfg)
+    assert fitted_on == [{2015}]                            # all four families use the one 2015 fit
     exp_matched.run(cfg)
     wf = pd.read_csv(tmp_path / "walkforward.csv")
     assert set(wf.family) == {"OPT-DP", "BS-WD", "RULE", "TEXTBOOK"}

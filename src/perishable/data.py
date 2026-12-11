@@ -1,6 +1,7 @@
 """Load the public Aachen platelet data (Schilling et al., 2022; CC BY 4.0)."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Sequence
 
@@ -11,7 +12,13 @@ DATA_SHA256 = "ebec250e42a6409627c87c47098c6003325dfaeb24ef17a2a9f5e2e0d0de2e40"
 
 
 def load_aachen(path: Path = DATA_PATH) -> pd.DataFrame:
-    """Daily rows with columns date, weekday (0=Mon), demand, waste, purchase, year."""
+    """Daily rows with columns date, weekday (0=Mon), demand, waste, purchase, year.
+
+    Refuses a file whose SHA-256 differs from the published copy (DATA_SHA256).
+    """
+    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    if digest != DATA_SHA256:
+        raise ValueError(f"SHA-256 of {path} is {digest}, expected {DATA_SHA256}: not the published data file")
     raw = pd.read_csv(path)
     df = pd.DataFrame({
         "date": pd.to_datetime(raw["date"]),

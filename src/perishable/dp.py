@@ -122,7 +122,9 @@ def solve_rvi(pmf: np.ndarray, m: int, p: float, h: float, qmax: int | None = No
         if time_budget_s is not None and time.perf_counter() - start > time_budget_s:
             status = "timeout"
             break
-    hit = bool(qm < dmax and (actions == qm).any())
+    else:
+        status = "max_cycles"                                        # ran out of sweeps, not converged
+    hit = bool((actions == qm).any())                                # an optimal order at the largest allowed one
     return DPSolution(g=g, actions=actions, V=V, n_states=S, cycles=cycles,
                       seconds=time.perf_counter() - start, hit_bound=hit, status=status, qmax=qm)
 
