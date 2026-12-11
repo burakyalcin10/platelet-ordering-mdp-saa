@@ -12,6 +12,8 @@ NA = "n/a"
 NUM_WORDS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
 ALPHA_WORDS = {1.0: "One", 2.5: "TwoHalf", 5.0: "Five"}
 FAM_KEY = {"OPT-DP": "OptDP", "BS-WD": "BSWD", "RULE": "Rule", "TEXTBOOK": "Textbook"}
+YEAR_WORDS = {8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen",
+              15: "Fifteen", 16: "Sixteen", 17: "Seventeen", 18: "Eighteen"}   # data cover 2008-2018
 
 
 def pct(x: float, nd: int = 1) -> str:
@@ -142,6 +144,21 @@ def run(cfg: Config) -> None:
                     v = md[(md.m == m) & (md.family == fam) & (md.alpha == a)].waste_at_alpha
                     if len(v):
                         mac[f"Waste{key}{a_tag(a)}{m_tag}"] = pct(float(v.iloc[0]), 2)
+        by_path = out / "matched_by_year.csv"
+        if by_path.exists():                       # e.g. WasteRuleAlphaTwoHalfMFourYSixteen
+            for _, r in pd.read_csv(by_path).iterrows():
+                m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
+                y_tag = "Y" + YEAR_WORDS[int(r.year) % 100]
+                mac[f"Waste{FAM_KEY[r.family]}{a_tag(float(r.alpha))}{m_tag}{y_tag}"] = pct(float(r.waste_at_alpha), 2)
+        wf_path = out / "walkforward.csv"
+        if wf_path.exists():                       # lowest pooled shortage at which RULE outdates nothing
+            wf = pd.read_csv(wf_path)
+            for m, g in wf[wf.family == "RULE"].groupby("m"):
+                pooled = g.groupby("param")[["waste", "shortage", "demand"]].sum()
+                zero = pooled[pooled.waste == 0]
+                m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+                mac[f"RuleZeroWasteShort{m_tag}"] = (pct(float((zero.shortage / zero.demand).min()), 1)
+                                                     if len(zero) else NA)
         for _, r in dd.iterrows():
             m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
             name = f"{FAM_KEY[r.a]}vs{FAM_KEY[r.b]}Diff{a_tag(float(r.alpha))}{m_tag}"

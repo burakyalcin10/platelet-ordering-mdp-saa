@@ -93,9 +93,9 @@ def _panel_result(ax, cfg: Config, s: dict) -> None:
     ax.set_xlabel(f"Waste rate at {100 * a:g} % shortage (% of demand)")
     ax.grid(axis="y", visible=False)
     ax.set_title("3  Result on 2016–2018 (m = 3)", loc="left", fontsize=10, weight="bold", color=INK)
-    ax.text(0.45, -0.27, f"Policies fitted on the previous year only. The hospital's record\n"
-            f"({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage) lies far "
-            "above every model\nfrontier: a gap from the model's single product and assumed shelf life",
+    ax.text(0.4, -0.27, f"Policies fitted on the previous year only. The hospital's\n"
+            f"record ({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage) lies "
+            "far above\nevery model frontier: a gap from the model's single\nproduct and assumed shelf life",
             transform=ax.transAxes, ha="center", va="top", fontsize=7, color=INK)
 
 

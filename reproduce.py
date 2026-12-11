@@ -1,6 +1,6 @@
 """Re-create every number, table and figure in the paper from the raw data.
 
-    python reproduce.py            # full run (about 15 min on a laptop; DP scaling up to m = 3)
+    python reproduce.py            # full run (about 35 min on a laptop, 27 of them for the LP)
     python reproduce.py --all      # also solve the m = 4 DP for the scaling figure (up to 30 min more)
     python reproduce.py --quick    # smoke run (about 2 min), written to results/quick/ only
 

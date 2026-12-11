@@ -94,6 +94,15 @@ def fig_frontier(cfg: Config) -> None:
             ax.plot(d.s, d.w, color=COLOR[fam], marker=MARKER[fam], label=LABEL[fam],
                     linestyle="--" if fam == "OPT-DP" else "-", markeredgecolor="white",
                     markeredgewidth=0.5, zorder=3 if fam == "OPT-DP" else 2)
+            zero = fr[fam][fr[fam].w <= 0]
+            if len(zero) and zero.s.min() < 12:              # say so, or the line just leaves the panel
+                s0 = float(zero.s.min())
+                vis = d[d.w >= 0.01]                         # arrow to where the line leaves the panel
+                xy = (float(vis.s.iloc[-1]), float(vis.w.iloc[-1])) if len(vis) else (s0, 0.01)
+                ax.annotate(f"{fam}: no waste from\n{s0:.1f} % shortage on", xy=xy, xytext=(0.2, 0.45),
+                            textcoords="axes fraction", fontsize=6.5, color=COLOR[fam], va="center",
+                            arrowprops=dict(arrowstyle="-|>", color=COLOR[fam], lw=0.6, mutation_scale=6,
+                                            shrinkA=1, shrinkB=2))
         ax.plot(100 * h["shortage_rate"], 100 * h["waste_rate"], marker="*", color="black", markersize=9,
                 linestyle="none", zorder=4, label="Hospital record 2016–18")
         for y in ("2016", "2017", "2018"):

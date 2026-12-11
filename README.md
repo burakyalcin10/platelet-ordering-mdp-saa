@@ -39,11 +39,24 @@ cd paper && latexmk -pdf main.tex
 ```
 
 `reproduce.py` prints the wall time of each step. Runtimes measured on the machine used for the
-paper (%HARDWARE%):
+paper (a laptop with an AMD processor, family 23 model 96, 16 logical cores, 15.4 GB RAM, Windows 11, Python 3.13.5; the code runs on one core):
 
 | Step | Time |
 |---|---|
-| %RUNTIMES% | |
+| data summary | 0.2 s |
+| optimality gap (DP vs SAA) | 121 s (2 min) |
+| DP scaling | 8.7 s |
+| constrained LP frontier | 1,626 s (27 min) |
+| walk-forward replay | 302 s (5 min) |
+| matched-service comparison | 8.8 s |
+| figures | 3.6 s |
+| paper macros and tables | 0.1 s |
+| graphical abstract | 1.5 s |
+| **total** | **2,073 s (35 min)** |
+
+`python reproduce.py --all` adds about 32 min for the m = 4 DP, which stops at its
+30-minute budget. Times vary between runs on the same laptop (the gap step took 74 s in an earlier run and
+121 s in this one); the results do not.
 
 All randomness comes from one seed (`experiments/config.py`, `SEED`), split into independent
 streams per experiment, so two runs give identical files.
@@ -68,4 +81,6 @@ streams per experiment, so two runs give identical files.
 
 ## Authorship
 
-%RULE_NOTE%
+Burak Yalçın and Serhat Buğra Tana. The RULE baseline (`Rule.order` in
+`src/perishable/policies.py`) was planned as Burak Yalçın's part of the code; at his request it was
+written by Claude, an AI coding assistant, and checked against `tests/test_rule.py`.
