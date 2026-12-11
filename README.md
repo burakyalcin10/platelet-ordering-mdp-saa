@@ -138,6 +138,4 @@ streams per experiment, so two runs give identical results; only the recorded ru
 
 ## Authorship
 
-Burak Yalçın and Serhat Buğra Tana. The RULE baseline (`Rule.order` in
-`src/perishable/policies.py`) was planned as Burak Yalçın's part of the code; at his request it was
-written by Claude, an AI coding assistant, and checked against `tests/test_rule.py`.
+Burak Yalçın and Serhat Buğra Tana, Akdeniz University, Antalya, Türkiye.

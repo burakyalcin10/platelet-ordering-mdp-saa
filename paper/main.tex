@@ -16,7 +16,7 @@
 \title{Ordering Perishable Platelets Under Weekly Demand: Exact Dynamic Programming Versus Simulation-Optimized Base-Stock Policies}
 
 \author{\IEEEauthorblockN{Burak Yal\c{c}\i{}n and Serhat Bu\u{g}ra Tana}
-\IEEEauthorblockA{Department (to be filled), University (to be filled)}}
+\IEEEauthorblockA{Akdeniz University, Antalya, T\"{u}rkiye}}
 
 \maketitle
 
@@ -186,10 +186,6 @@ Fig.~\ref{fig:frontier} shows the waste--shortage frontier of every policy famil
 We wrote daily platelet ordering as three optimization problems and matched each with a method that fits its structure: an exact MDP solved by relative value iteration, an LP over state--action frequencies for a service constraint, and a seven-level base-stock policy optimized by SAA with common random numbers. Four findings stand out. First, once the total stock is bounded, the exact method is cheap up to a four-day shelf life, but the state space still grows by a factor of \ScaleGrowthMFiveMSix{}--\ScaleGrowthMTwoMThree{} per day, so it will not stay cheap for longer shelf lives. Second, the weekday base-stock policy stays within \GapBSWDMax{}\% of the optimal cost in the model and is not beaten by the optimum on real demand at any of the three shelf lives, while a single level loses \GapBSMin{}--\GapBSMax{}\%: following the weekly pattern matters far more than following the age profile of the stock. Third, a practitioner rule that ignores the weekday pattern pays for it when units expire within a weekend, but is no worse when they do not, helped in the one test year in which demand fell; weekday levels rescaled by recent demand would combine both. Fourth, every model policy lies far below the hospital's record, and the waste it reaches depends strongly on the assumed shelf life. Savings computed with such a model are therefore an optimistic bound, not a forecast.
 
 The study has clear limits. The remaining shelf life of delivered units is not recorded, so $m=3$ is an assumption; the sensitivity runs with $m=2$ and $m=4$ show how much the conclusions depend on it. Demand is taken as the transfused units, which hides transfusions that were postponed when stock was low. The demand model treats days as independent given the weekday and ignores holidays, trend and day-to-day correlation; refitting every year only partly follows the rising demand. The model has one product, whereas a blood bank manages blood groups, reservations and substitution, and it assumes that emergency units are always available the same day. The comparison with the hospital is indicative only, because the hospital ordered with information, such as the surgery schedule, that our policies do not see. Finally, the LP was solved only for pooled weekdays, and the exact methods were run only up to four days of shelf life; approximate dynamic programming~\cite{abouee2026} is the natural next step for longer ones.
-
-% AI-use statement (decide whether to include before submission):
-% \section*{Acknowledgment}
-% An AI assistant (Claude, Anthropic) was used to draft code and text; the authors reviewed and verified all content.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
