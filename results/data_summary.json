@@ -127,11 +127,11 @@
   },
   "days": 4018,
   "hardware": {
-    "processor": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
     "platform": "Windows-11-10.0.26300-SP0",
-    "cpu_count": 16,
-    "ram_gb": 15.4,
-    "python": "3.13.5",
+    "cpu_count": 24,
+    "ram_gb": 31.5,
+    "python": "3.13.15",
     "numpy": "2.3.5"
   }
 }

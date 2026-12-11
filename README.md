@@ -12,9 +12,9 @@ are thrown away. We use the public daily platelet data of University Hospital Aa
 4,018 days) and formulate the problem in three ways: a Markov decision process with a weekly cycle,
 a linear program with a service-level constraint, and a stochastic integer program that sets one
 stock level per weekday. We solve them by relative value iteration, with the HiGHS solver, and by
-sample average approximation (SAA) with common random numbers. With three days of shelf life the
-exact solution takes seconds, but each extra day multiplies the number of states by about 60, and
-with four days the solver did not converge within 30 minutes; the simple weekday policy stays
+sample average approximation (SAA) with common random numbers. With three and four days of shelf
+life the exact solution takes seconds, but the number of states still grows quickly with the shelf
+life (about 22-fold from three to four days); the simple weekday policy stays
 within 1.7% of the optimal cost in the model. We fitted every policy on one year of data and tested
 it on the next year's real demand. In this test the optimum and the weekday policy cannot be told
 apart, and both beat the textbook method and the practitioner rule of keeping k times last week's
@@ -34,9 +34,9 @@ Hastanesi'nin herkese açık günlük trombosit verisini (2008–2018, 4.018 gü
 üç biçimde kurduk: haftalık döngülü bir Markov karar süreci, hizmet düzeyi kısıtlı bir doğrusal
 program ve haftanın her günü için ayrı stok seviyesi belirleyen bir stokastik tamsayı problemi.
 Bunları sırasıyla göreli değer iterasyonu, HiGHS çözücüsü ve ortak rastgele sayılarla örneklem
-ortalaması yaklaşımı (SAA) ile çözdük. Üç günlük raf ömründe kesin çözüm saniyeler içinde
-bulunuyor. Ancak raf ömrüne eklenen her gün durum sayısını yaklaşık 60 kat artırıyor ve dört günde
-çözücü 30 dakikada sonuca ulaşamadı. Basit haftalık politika ise modelde optimumdan en fazla %1,7
+ortalaması yaklaşımı (SAA) ile çözdük. Üç ve dört günlük raf ömründe kesin çözüm saniyeler içinde
+bulunuyor. Ancak durum sayısı raf ömrüyle hızla büyüyor (üç günden dört güne yaklaşık 22 kat).
+Basit haftalık politika ise modelde optimumdan en fazla %1,7
 pahalı kaldı. Her politikayı bir önceki yılın verisiyle kurup sonraki yılın gerçek talebinde
 sınadık. Bu testte optimum ile haftalık politika birbirinden ayırt edilemedi. Her ikisi de ders
 kitabı yöntemini ve pratikte kullanılan "son haftanın ortalamasının k katı" kuralını geride
@@ -88,30 +88,31 @@ python -m pytest              # unit tests and quick end-to-end checks
 
 ```bash
 python reproduce.py           # every number, table and figure in the paper
-python reproduce.py --all     # also solves the m = 4 DP for the scaling figure
 python reproduce.py --quick   # small smoke run, written to results/quick/ only
 cd paper && latexmk -pdf main.tex
 ```
 
-`reproduce.py` prints the wall time of each step. Runtimes measured on the machine used for the
-paper (a laptop with an AMD processor, family 23 model 96, 16 logical cores, 15.4 GB RAM, Windows 11, Python 3.13.5; the code runs on one core):
+`reproduce.py` prints the wall time of each step. Runtimes of the last full run (Intel processor,
+family 6 model 198, 24 logical cores, 32 GB RAM, Windows 11, Python 3.13.15; the code runs on one
+core):
 
 | Step | Time |
 |---|---|
-| data summary | 0.2 s |
-| optimality gap (DP vs SAA) | 121 s (2 min) |
-| DP scaling | 8.7 s |
-| constrained LP frontier | 1,626 s (27 min) |
-| walk-forward replay | 302 s (5 min) |
-| matched-service comparison | 8.8 s |
-| figures | 3.6 s |
-| paper macros and tables | 0.1 s |
-| graphical abstract | 1.5 s |
-| **total** | **2,073 s (35 min)** |
+| data summary | 0.0 s |
+| optimality gap (DP vs SAA) | 12.5 s |
+| DP scaling (m = 2, 3, 4) | 6.6 s |
+| constrained LP frontier | 157 s (3 min) |
+| walk-forward replay (OPT-DP for m = 2, 3, 4) | 270 s (5 min) |
+| matched-service comparison | 4.1 s |
+| figures | 1.6 s |
+| paper macros and tables | 0.0 s |
+| graphical abstract | 0.6 s |
+| **total** | **452 s (8 min)** |
 
-`python reproduce.py --all` adds about 32 min for the m = 4 DP, which stops at its
-30-minute budget. Times vary between runs on the same laptop (the gap step took 74 s in an earlier run and
-121 s in this one); the results do not.
+The exact DP and LP work on the pruned model (total stock after ordering at most the largest
+daily demand, `src/perishable/dp.py`). Before that change the same run took 35 min on an AMD
+laptop and the m = 4 DP stopped at a 30-minute limit. Times vary between runs; the results do not.
+`--all` is still accepted and has no effect.
 
 All randomness comes from one seed (`experiments/config.py`, `SEED`), split into independent
 streams per experiment, so two runs give identical results; only the recorded run times
