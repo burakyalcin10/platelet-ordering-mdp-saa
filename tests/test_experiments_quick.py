@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pandas as pd
 
 from experiments import exp_data, exp_gap
@@ -53,6 +54,12 @@ def test_quick_walkforward_and_matched(tmp_path):
     assert (wf.demand == wf.demand.iloc[0]).all()          # every policy saw the same 2016 demand
     md = pd.read_csv(tmp_path / "matched_diffs.csv")
     assert {(a, b) for a, b in zip(md.a, md.b)} == {("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")}
+    by = pd.read_csv(tmp_path / "matched_by_year.csv")
+    assert set(by.year) == {2016}
+    pooled = pd.read_csv(tmp_path / "matched.csv")         # one test year: pooled == that year
+    both = pooled.merge(by, on=["m", "alpha", "family"], suffixes=("_pool", "_year"))
+    assert len(both) == len(pooled)
+    assert np.allclose(both.waste_at_alpha_pool, both.waste_at_alpha_year, equal_nan=True)
 
 
 def test_walkforward_uses_only_previous_year(tmp_path, monkeypatch):

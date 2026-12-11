@@ -47,6 +47,18 @@ def run(cfg: Config) -> None:
                 diffs.append({"m": m, "alpha": a, "a": a_fam, "b": b_fam, "diff": d, "lo": lo, "hi": hi})
     pd.DataFrame(rows).to_csv(cfg.out_dir / "matched.csv", index=False)
     pd.DataFrame(diffs).to_csv(cfg.out_dir / "matched_diffs.csv", index=False)
+    by_year(cfg).to_csv(cfg.out_dir / "matched_by_year.csv", index=False)
+
+
+def by_year(cfg: Config) -> pd.DataFrame:
+    """Waste at each shortage target on every test year alone: shows which year a pooled difference comes from."""
+    wf = pd.read_csv(cfg.out_dir / "walkforward.csv")
+    rows = []
+    for (fam, m, year), g in wf.groupby(["family", "m", "year"], sort=True):
+        for a in alphas(cfg):
+            rows.append({"m": int(m), "year": int(year), "alpha": a, "family": fam,
+                         "waste_at_alpha": frontier_value(g.shortage_rate.to_numpy(), g.waste_rate.to_numpy(), a)})
+    return pd.DataFrame(rows)
 
 
 if __name__ == "__main__":
