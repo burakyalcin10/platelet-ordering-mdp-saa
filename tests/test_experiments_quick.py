@@ -67,6 +67,16 @@ def test_quick_walkforward_and_matched(tmp_path, monkeypatch):
     assert np.allclose(both.waste_at_alpha_pool, both.waste_at_alpha_year, equal_nan=True)
 
 
+def test_opt_dp_for_every_shelf_life(tmp_path):
+    """The exact policy is fitted and replayed for each m in M_LIST, not only the base case."""
+    from experiments import exp_walkforward
+    cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016,), M_LIST=(2, 3))
+    exp_walkforward.run(cfg, families=("OPT-DP",))
+    wf = pd.read_csv(tmp_path / "walkforward.csv")
+    assert set(wf.m) == {2, 3}
+    assert (wf.groupby("m").size() == len(cfg.P_GRID)).all()
+
+
 def test_walkforward_uses_only_previous_year(tmp_path, monkeypatch):
     from experiments import exp_walkforward
     seen = []

@@ -1,7 +1,7 @@
 """How the exact DP scales with the shelf life m (pooled 2015 demand, p = 4).
 
-m = 4 is slow and runs only when requested (``--m 2 3 4`` or ``reproduce.py --all``); an
-existing m = 4 row in results/scaling.csv is kept otherwise. m = 5, 6 are state counts only.
+m = 2, 3, 4 are solved (m = 4 takes seconds with the pruned DP); a row for an m that is not solved
+in this run is kept from results/scaling.csv. m = 5, 6 are state counts only.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def pruned_counts(m: int, dmax: int) -> tuple[int, int]:
     return comb(dmax + m - 1, m - 1), comb(dmax + m, m)
 
 
-def run(cfg: Config, m_list: Sequence[int] = (2, 3), budget_s: float = 1800) -> None:
+def run(cfg: Config, m_list: Sequence[int] = (2, 3, 4), budget_s: float = 1800) -> None:
     fit = year_frame(load_aachen(), cfg.GAP_FIT_YEAR)
     pmf = pmf_table(pooled(fit_weekday(fit.demand.values, fit.weekday.values)))
     dmax = pmf.shape[1] - 1                         # qmax = dmax
@@ -47,6 +47,6 @@ def run(cfg: Config, m_list: Sequence[int] = (2, 3), budget_s: float = 1800) -> 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
-    ap.add_argument("--m", type=int, nargs="+", default=[2, 3])
+    ap.add_argument("--m", type=int, nargs="+", default=[2, 3, 4])
     args = ap.parse_args()
     run(get_config(args.quick), m_list=args.m)

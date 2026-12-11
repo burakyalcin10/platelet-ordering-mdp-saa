@@ -76,7 +76,7 @@ def run(cfg: Config) -> None:
     hw = s["hardware"]
     ram = f", {hw['ram_gb']:.0f} GB RAM" if hw.get("ram_gb") else ""
     cpu = (hw.get("processor") or "x86-64").replace("_", "\\_")
-    mac["Hardware"] = f"a laptop ({cpu}, {hw['cpu_count']} logical cores{ram}; Python {hw['python']}, NumPy {hw['numpy']})"
+    mac["Hardware"] = f"a computer ({cpu}, {hw['cpu_count']} logical cores{ram}; Python {hw['python']}, NumPy {hw['numpy']})"
     mac.update(NBoot=f"{cfg.N_BOOT:,}".replace(",", "{,}"), NPaths=str(cfg.N_PATHS), NEval=str(cfg.N_EVAL))
 
     rt = out / "runtimes.json"
@@ -115,6 +115,9 @@ def run(cfg: Config) -> None:
                 mac[f"ScaleCyclesM{word}"] = str(int(sc.loc[m, "cycles"]))
     mac["ScaleLevels"] = str(int(sc.loc[2, "n_states"])) if 2 in sc.index else NA
     mac["ScaleLevelsApprox"] = str(int(round(int(sc.loc[2, "n_states"]), -1))) if 2 in sc.index else NA
+    for a, b in ((2, 3), (3, 4), (4, 5), (5, 6)):  # state growth per extra day; not constant for the pruned model
+        if a in sc.index and b in sc.index:
+            mac[f"ScaleGrowthM{NUM_WORDS[a]}M{NUM_WORDS[b]}"] = str(round(sc.loc[b, "n_states"] / sc.loc[a, "n_states"]))
     mac["ScaleStatusMFour"] = ("solved" if 4 in sc.index and sc.loc[4, "status"] == "solved"
                                else "stopped at the 30-minute limit")
 

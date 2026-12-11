@@ -22,7 +22,7 @@ def _policies(cfg: Config, families, fit, m: int, year: int):
     wd = fit_weekday(fit.demand.values, fit.weekday.values)
     pmf = pmf_table(wd)
     dmax = pmf.shape[1] - 1
-    if "OPT-DP" in families and m == cfg.M_BASE:
+    if "OPT-DP" in families:                    # exact for every m in M_LIST since the pruned DP (m = 4: seconds)
         for p in cfg.P_GRID:
             sol = solve_rvi(pmf, m=m, p=p, h=cfg.H)
             assert not sol.hit_bound, f"DP order bound hit (year {year}, p {p})"

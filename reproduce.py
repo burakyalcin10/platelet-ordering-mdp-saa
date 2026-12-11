@@ -1,8 +1,7 @@
 """Re-create every number, table and figure in the paper from the raw data.
 
-    python reproduce.py            # full run (about 35 min on a laptop, 27 of them for the LP)
-    python reproduce.py --all      # also solve the m = 4 DP for the scaling figure (up to 30 min more)
-    python reproduce.py --quick    # smoke run (about 2 min), written to results/quick/ only
+    python reproduce.py            # full run (about 8 min, half of it the walk-forward replay)
+    python reproduce.py --quick    # smoke run, written to results/quick/ only
 
 Each step reads only data/ and what earlier steps wrote to results/.
 """
@@ -24,14 +23,14 @@ from experiments.config import get_config  # noqa: E402
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="small grids and sample sizes; results/quick/")
-    ap.add_argument("--all", action="store_true", help="include the m = 4 DP in the scaling experiment")
+    ap.add_argument("--all", action="store_true", help="no effect; kept so old commands still run (m = 4 is always solved)")
     ap.add_argument("--out", type=Path, help="write everything under this folder instead (used by the tests)")
     args = ap.parse_args(argv)
     cfg = get_config(args.quick, **({"out_dir": args.out} if args.out else {}))
     steps = [
         ("data summary", lambda: exp_data.run(cfg)),
         ("optimality gap (DP vs SAA)", lambda: exp_gap.run(cfg)),
-        ("DP scaling", lambda: scaling.run(cfg, m_list=(2, 3, 4) if args.all else (2, 3))),
+        ("DP scaling", lambda: scaling.run(cfg, m_list=(2, 3, 4))),
         ("constrained LP frontier", lambda: exp_lp.run(cfg, m=2, n_alpha=3) if args.quick else exp_lp.run(cfg)),
         ("walk-forward replay", lambda: exp_walkforward.run(cfg)),
         ("matched-service comparison", lambda: exp_matched.run(cfg)),
