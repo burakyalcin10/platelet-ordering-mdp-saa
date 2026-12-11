@@ -38,9 +38,9 @@ def test_balance_matrix_same_in_chunks():
     from perishable.lp import _balance_matrix
     pmf = _pmf()
     tr = transition_tables(3, len(pmf) - 1, len(pmf) - 1)
-    whole = _balance_matrix(tr.next_idx, pmf, chunk_nnz=10**9)
-    small = _balance_matrix(tr.next_idx, pmf, chunk_nnz=50)
-    assert whole.shape == small.shape == (tr.next_idx.shape[0] + 1, tr.next_idx.shape[0] * tr.next_idx.shape[1])
+    whole = _balance_matrix(tr, pmf, chunk_nnz=10**9)
+    small = _balance_matrix(tr, pmf, chunk_nnz=50)
+    assert whole.shape == small.shape == (tr.model.n_states + 1, tr.model.n_pairs)
     assert abs(whole - small).max() < 1e-15
     col = np.asarray(whole.sum(axis=0)).ravel()     # each column: +1 out, -pmf in, +1 normalization row
     assert np.allclose(col, 2.0 - pmf.sum())

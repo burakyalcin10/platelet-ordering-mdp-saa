@@ -21,7 +21,7 @@ def run(cfg: Config, m: int | None = None, n_alpha: int = 8) -> None:
         st = stationary_metrics(sol.actions[0], pmf, m)
         rows.append({"source": "dp_penalty", "param": p, "shortage_rate": st["shortage_rate"],
                      "waste_rate": st["waste_rate"], "objective": st["waste"] + cfg.H * st["onhand"],
-                     "seconds": sol.seconds, "n_vars": sol.n_states, "n_cons": np.nan})
+                     "seconds": sol.seconds, "n_vars": sol.n_pairs, "n_cons": np.nan})   # state-order pairs, as the LP
     s = np.array([r["shortage_rate"] for r in rows])
     for alpha in np.linspace(s.min(), s.max(), n_alpha):
         lp = solve_lp(pmf, m=m, h=cfg.H, alpha=float(alpha))

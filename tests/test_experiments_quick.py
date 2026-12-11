@@ -25,11 +25,12 @@ def test_scaling_counts(tmp_path):
     cfg = get_config(quick=True, out_dir=tmp_path)
     scaling.run(cfg, m_list=[2])
     sc = pd.read_csv(tmp_path / "scaling.csv").set_index("m")
-    n2 = sc.loc[2, "n_states"]
+    n2 = sc.loc[2, "n_states"]                              # m = 2: x_1 = 0..dmax
     assert sc.loc[2, "status"] == "solved"
-    assert sc.loc[5, "status"] == "count_only" and sc.loc[5, "n_states"] == n2 ** 4
-    assert sc.loc[6, "n_states"] == n2 ** 5
-    assert sc.loc[2, "n_state_actions"] == n2 * n2
+    assert sc.loc[2, "n_state_actions"] == n2 * (n2 + 1) // 2   # x_1 + q <= dmax
+    assert (sc.loc[5, "status"], sc.loc[5, "n_states"]) == ("count_only", scaling.pruned_counts(5, n2 - 1)[0])
+    assert sc.loc[6, "n_state_actions"] == scaling.pruned_counts(6, n2 - 1)[1]
+    assert scaling.pruned_counts(3, n2 - 1) == (n2 * (n2 + 1) // 2, n2 * (n2 + 1) * (n2 + 2) // 6)
 
 
 def test_quick_lp_frontier(tmp_path):
