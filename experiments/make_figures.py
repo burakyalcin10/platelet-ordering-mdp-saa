@@ -17,6 +17,7 @@ from experiments.config import Config, cli_config
 # OPT-DP; its lightness sits just under the band, so it also gets its own marker and legend entry.
 COLOR = {"BS-WD": "#257de0", "BS-WD-L": "#0f4a96", "RULE": "#f47230", "TEXTBOOK": "#00b894", "OPT-DP": "#333333"}
 MARKER = {"BS-WD": "o", "BS-WD-L": "D", "RULE": "s", "TEXTBOOK": "^", "OPT-DP": None}
+LINE = {"OPT-DP": "--", "BS-WD-L": "-."}                       # BS-WD and BS-WD-L also apart in grey
 LABEL = {"BS-WD": "BS-WD (SAA)", "BS-WD-L": "BS-WD-L", "RULE": "RULE", "TEXTBOOK": "TEXTBOOK",
          "OPT-DP": "OPT-DP (exact)"}
 INK, MUTED, GRID = "#1a1a1a", "#6b6b6b", "#e3e3e3"
@@ -97,7 +98,7 @@ def fig_frontier(cfg: Config) -> None:
                 continue
             d = fr[fam][fr[fam].w > 0]                       # zero waste cannot sit on a log axis
             ax.plot(d.s, d.w, color=COLOR[fam], marker=MARKER[fam], label=LABEL[fam],
-                    linestyle="--" if fam == "OPT-DP" else "-", markeredgecolor="white",
+                    linestyle=LINE.get(fam, "-"), markeredgecolor="white",
                     markeredgewidth=0.5, zorder=3 if fam == "OPT-DP" else 2)
             zero = fr[fam][fr[fam].w <= 0]
             if len(zero) and zero.s.min() < 12:              # say so, or the line just leaves the panel

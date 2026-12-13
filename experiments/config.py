@@ -23,6 +23,8 @@ class Config:
     N_EVAL: int = 500
     WARMUP: int = 28
     SCALE_WINDOW: int = 28                                         # days of demand that rescale BS-WD-L
+    SCALE_WINDOWS: tuple = (7, 14, 21, 28)                         # windows compared after the fact
+    VALID_YEARS: tuple = (2013, 2014, 2015)                        # where BS-WD-L was checked before the test
     HORIZON: int = 364
     SEED: int = 20261210
     TEST_YEARS: tuple = (2016, 2017, 2018)

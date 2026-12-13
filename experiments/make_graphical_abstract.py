@@ -98,8 +98,9 @@ def _panel_result(ax, cfg: Config, s: dict) -> None:
     ax.set_xlabel(f"Waste rate at {100 * a:g} % shortage (% of demand)")
     ax.grid(axis="y", visible=False)
     ax.set_title("3  Result on 2016–2018 (m = 3)", loc="left", fontsize=10, weight="bold", color=INK)
-    ax.text(0.4, -0.27, "Policies fitted on the previous year only; rescaling\n"
-            "helps over the pooled years, not within each one.\n"
+    ax.text(0.4, -0.235, "Policies fitted on the previous year only. Rescaling lowers\n"
+            "the pooled waste (at 1 % within sampling error) by moving\n"
+            "shortage into the year in which demand fell.\n"
             f"The hospital's record ({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage)\n"
             "lies far above every frontier, a gap we do not read as a saving",
             transform=ax.transAxes, ha="center", va="top", fontsize=7, color=INK)

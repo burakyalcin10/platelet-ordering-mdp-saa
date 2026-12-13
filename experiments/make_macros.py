@@ -7,9 +7,12 @@ import math
 import pandas as pd
 
 from experiments.config import Config, cli_config
+from perishable.evaluate import frontier_value, split_pooled_gain, yearly_at
 
 NA = "n/a"
 NUM_WORDS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
+WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+         "sixteen seventeen eighteen nineteen twenty").split()
 ALPHA_WORDS = {1.0: "One", 2.5: "TwoHalf", 5.0: "Five"}
 FAM_KEY = {"OPT-DP": "OptDP", "BS-WD": "BSWD", "BS-WD-L": "BSWDL", "RULE": "Rule", "TEXTBOOK": "Textbook"}
 YEAR_WORDS = {8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen",
@@ -59,6 +62,60 @@ def signed_pp(x: float) -> str:
 def _frac(p: float) -> str:
     """Penalties on the 2^k grid as $1/64$ ... $64$."""
     return f"$1/{1 / p:.0f}$" if p < 1 and float(1 / p).is_integer() else f"{p:g}"
+
+
+def _rescaling_macros(cfg: Config, wf: pd.DataFrame, md: pd.DataFrame, alphas, a_tag) -> dict[str, str]:
+    """Where BS-WD-L's pooled gain over BS-WD comes from: yearly shortage rates at each target and
+    the split of the gain into spreading shortage differently over the years and deciding better within one."""
+    mac, shares, cells = {}, [], 0
+    for m in sorted(set(wf[wf.family == "BS-WD-L"].m)):
+        m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+        ref, new = (wf[(wf.m == m) & (wf.family == f)] for f in ("BS-WD", "BS-WD-L"))
+        for a in alphas:
+            for fam, rows in (("BS-WD", ref), ("BS-WD-L", new)):
+                yearly = yearly_at(rows, a)
+                for y, rate in ([] if yearly is None else yearly[1].items()):
+                    mac[f"Short{FAM_KEY[fam]}{a_tag(a)}{m_tag}Y{YEAR_WORDS[int(y) % 100]}"] = pct(float(rate), 2)
+            total, between, within = split_pooled_gain(ref, new, a)
+            cells += 1
+            if math.isnan(between):
+                continue
+            ref_waste = float(md[(md.m == m) & (md.family == "BS-WD") & (md.alpha == a)].waste_at_alpha.iloc[0])
+            mac[f"BSWDLMoved{a_tag(a)}{m_tag}"] = pct(ref_waste - between, 2)
+            mac[f"BSWDLGain{a_tag(a)}{m_tag}"] = num(100 * total, 2)          # points saved, read as gains
+            mac[f"BSWDLBetween{a_tag(a)}{m_tag}"] = num(100 * between, 2)
+            mac[f"BSWDLWithin{a_tag(a)}{m_tag}"] = signed_pp(within)
+            if total > 0:
+                shares.append(between / total)
+    if shares:
+        mac.update(BSWDLBetweenShareMin=f"{math.floor(100 * min(shares))}\\%", BSWDLSplitCases=WORDS[len(shares)],
+                   BSWDLSplitAll=WORDS[cells])
+    return mac
+
+
+def _validation_macros(cfg: Config, va: pd.DataFrame) -> dict[str, str]:
+    """BS-WD-L on the validation years, and in how many (window, m, target) cases each window beats BS-WD."""
+    def waste_at(g: pd.DataFrame, a: float) -> float:
+        tot = g.groupby("param")[["demand", "waste", "shortage"]].sum()
+        return frontier_value((tot.shortage / tot.demand).to_numpy(), (tot.waste / tot.demand).to_numpy(), a)
+
+    mac = {}
+    for split, tag in (("validation", "Val"), ("test", "Test")):
+        wins = cells = 0
+        for m, g in va[va.split == split].groupby("m"):
+            m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+            for a in cfg.ALPHAS_FIXED:
+                ref = waste_at(g[g.family == "BS-WD"], a)
+                scaled = {w: waste_at(g[(g.family == "BS-WD-L") & (g.window == w)], a) for w in cfg.SCALE_WINDOWS}
+                if split == "validation":
+                    a_tag = "Alpha" + ALPHA_WORDS[round(100 * a, 1)]
+                    mac[f"ValWasteBSWD{a_tag}{m_tag}"] = pct(ref, 2)
+                    mac[f"ValWasteBSWDL{a_tag}{m_tag}"] = pct(scaled[cfg.SCALE_WINDOW], 2)
+                for v in scaled.values():
+                    if not (math.isnan(v) or math.isnan(ref)):
+                        cells, wins = cells + 1, wins + (v < ref)
+        mac.update({f"{tag}WindowWins": str(wins), f"{tag}WindowCells": str(cells)})
+    return mac
 
 
 def run(cfg: Config) -> None:
@@ -196,15 +253,21 @@ def run(cfg: Config) -> None:
                 m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
                 mac[f"{FAM_KEY[fam]}ZeroWasteShort{m_tag}"] = (pct(float((zero.shortage / zero.demand).min()), 1)
                                                                if len(zero) else NA)
-            for (fam, m), g in wf[wf.family.isin(["BS-WD", "BS-WD-L"])].groupby(["family", "m"]):
-                rate = 100 * g.shortage / g.demand          # how far one penalty's shortage moves between test years
-                spread = rate.groupby(g.param).agg(lambda v: v.max() - v.min()).mean()
-                m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
-                mac[f"ShortSpread{FAM_KEY[fam]}{m_tag}"] = num(float(spread), 1)
+            mac.update(_rescaling_macros(cfg, wf, md, alphas, a_tag))
             if "fit_seconds" in wf:                # what SAA costs per penalty and year, by shelf life
                 for m, g in wf[(wf.family == "BS-WD") & wf.fit_seconds.notna()].groupby("m"):
                     mac[f"SAASecM{NUM_WORDS[int(m)]}"] = num(g.fit_seconds.median(), 1)
                     mac[f"SAAEvalsM{NUM_WORDS[int(m)]}"] = str(int(round(g.fit_iterations.median())))
+        ld = dd[(dd.a == "BS-WD-L") & (dd.b == "BS-WD")]       # in how many (m, target) cells it is lower, and surely so
+        mac.update(BSWDLvsBSWDCells=WORDS[len(ld)], BSWDLvsBSWDLowerCount=WORDS[int((ld["diff"] < 0).sum())],
+                   BSWDLvsBSWDSigCount=WORDS[int((ld["hi"] < 0).sum())])
+        if by_path.exists():                       # within single years: who wastes less, where either wastes at all
+            by = pd.read_csv(by_path).pivot_table(index=["m", "year", "alpha"], columns="family", values="waste_at_alpha")
+            if {"BS-WD", "BS-WD-L"} <= set(by.columns):
+                pair = by[["BS-WD", "BS-WD-L"]].dropna()
+                live = pair[pair.max(axis=1) > 1e-12]
+                mac.update(BSWDLYearCases=str(len(live)),
+                           BSWDLYearWins=str(int((live["BS-WD-L"] < live["BS-WD"] - 1e-12).sum())))
         for _, r in dd.iterrows():
             m_tag = "" if int(r.m) == cfg.M_BASE else f"M{NUM_WORDS[int(r.m)]}"
             name = f"{FAM_KEY[r.a]}vs{FAM_KEY[r.b]}Diff{a_tag(float(r.alpha))}{m_tag}"
@@ -241,6 +304,10 @@ def run(cfg: Config) -> None:
             lines.append(" & " + " & ".join(ci) + r" \\[1pt]")
         lines += [r"\bottomrule", r"\end{tabular}"]
         (paper / "table_matched.tex").write_text("\n".join(lines) + "\n")
+
+    va_path = out / "validation.csv"
+    if va_path.exists():
+        mac.update(_validation_macros(cfg, pd.read_csv(va_path)))
 
     body = "\n".join(f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(mac.items()))
     (paper / "macros.tex").write_text("% generated by experiments/make_macros.py - do not edit\n" + body + "\n")

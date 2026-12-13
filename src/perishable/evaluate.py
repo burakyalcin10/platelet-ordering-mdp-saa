@@ -82,3 +82,42 @@ def bootstrap_diff(daily_a: dict, daily_b: dict, alpha: float, seed: int, n_boot
     lo, hi = np.percentile(diffs[ok], [2.5, 97.5])
     clean = lambda v: 0.0 if abs(v) < 1e-12 else float(v)
     return clean(est), clean(lo), clean(hi)
+
+
+def yearly_at(rows: pd.DataFrame, alpha: float):
+    """Yearly (demand, shortage rate, waste rate) of one family at pooled shortage ``alpha``.
+
+    The pooled frontier interpolates between the two parameters whose pooled shortage brackets
+    ``alpha`` (as ``frontier_value`` does); the yearly rates use the same weight. None outside it.
+    """
+    tot = rows.groupby("param")[["demand", "waste", "shortage"]].sum()
+    s = (tot.shortage / tot.demand).sort_values(kind="stable")
+    if len(s) < 2 or not s.iloc[0] <= alpha <= s.iloc[-1]:
+        return None
+    i = int(np.clip(np.searchsorted(s.to_numpy(), alpha) - 1, 0, len(s) - 2))
+    step = s.iloc[i + 1] - s.iloc[i]
+    lam = (alpha - s.iloc[i]) / step if step > 0 else 0.0
+    lo = rows[rows.param == s.index[i]].set_index("year").sort_index()
+    hi = rows[rows.param == s.index[i + 1]].set_index("year").sort_index()
+    rate = lambda f: (1 - lam) * lo[f] / lo.demand + lam * hi[f] / hi.demand
+    return lo.demand, rate("shortage"), rate("waste")
+
+
+def split_pooled_gain(ref: pd.DataFrame, new: pd.DataFrame, alpha: float) -> tuple[float, float, float]:
+    """Pooled waste gain ``ref - new`` at shortage ``alpha``, split into (total, between years, within years).
+
+    The between-year part is what ``ref`` would gain by spreading its shortage over the years as
+    ``new`` does, read off ref's own yearly frontiers; the within-year part is the rest. Rows hold
+    year, param, demand, waste and shortage of the same years for both families. The parts are NaN
+    when a yearly shortage rate of ``new`` lies outside ref's yearly frontier, all three outside
+    either pooled frontier.
+    """
+    a, b = yearly_at(ref, alpha), yearly_at(new, alpha)
+    if a is None or b is None:
+        return float("nan"), float("nan"), float("nan")
+    demand = a[0]
+    pooled = lambda w: float(np.sum(demand.to_numpy() * w.to_numpy()) / demand.sum())   # NaN stays NaN
+    ref_at_new = pd.Series({y: frontier_value((g.shortage / g.demand).to_numpy(), (g.waste / g.demand).to_numpy(),
+                                              float(b[1][y])) for y, g in ref.groupby("year")})
+    moved = pooled(ref_at_new.reindex(demand.index))
+    return pooled(a[2]) - pooled(b[2]), pooled(a[2]) - moved, moved - pooled(b[2])

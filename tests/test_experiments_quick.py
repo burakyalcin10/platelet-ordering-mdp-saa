@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import numpy as np
@@ -70,6 +71,21 @@ def test_quick_walkforward_and_matched(tmp_path, monkeypatch):
     both = pooled.merge(by, on=["m", "alpha", "family"], suffixes=("_pool", "_year"))
     assert len(both) == len(pooled)
     assert np.allclose(both.waste_at_alpha_pool, both.waste_at_alpha_year, equal_nan=True)
+
+    from experiments import exp_validation              # validation years and windows, on the same quick run
+    seen = []
+    monkeypatch.setattr(exp_validation, "fit_window", lambda df, y: seen.append((y, set((w := orig(df, y)).year))) or w)
+    monkeypatch.setattr(exp_walkforward, "fit_window", orig)
+    exp_validation.run(dataclasses.replace(cfg, VALID_YEARS=(2014,), SCALE_WINDOWS=(7, cfg.SCALE_WINDOW)))
+    assert all(years == {y - 1} for y, years in seen) and {y for y, _ in seen} == {2014, 2016}
+    va = pd.read_csv(tmp_path / "validation.csv")
+    assert set(va.split) == {"validation", "test"} and set(va[va.split == "validation"].year) == {2014}
+    test = va[va.split == "test"]
+    for fam, window in (("BS-WD", 0), ("BS-WD-L", cfg.SCALE_WINDOW)):   # repeats the walk-forward rows exactly
+        mine = test[(test.family == fam) & (test.window == window)].sort_values("param")
+        theirs = wf[wf.family == fam].sort_values("param")
+        assert np.array_equal(mine[["waste", "shortage"]].to_numpy(), theirs[["waste", "shortage"]].to_numpy())
+    assert len(va[va.family == "BS-WD-L"]) == 2 * len(va[va.family == "BS-WD"])
 
 
 def test_opt_dp_for_every_shelf_life(tmp_path):
@@ -183,6 +199,12 @@ def test_macros_for_longest_step_and_largest_dp_difference(tmp_path):
         assert mac[f"GapBSWDMaxM{word}"] == f"{gap[gap.m == m].gap_bswd_crn_pct.max():.1f}"
     table = (tmp_path / "paper" / "table_gap.tex").read_text()
     assert all(f"$m={m}$" in table for m in sorted(set(gap.m)))
+    ld = dd[(dd.a == "BS-WD-L") & (dd.b == "BS-WD")]                 # BS-WD-L counts and split come from results/
+    assert mac["BSWDLvsBSWDSigCount"] == make_macros.WORDS[int((ld.hi < 0).sum())]
+    assert abs(float(mac["BSWDLBetweenAlphaOne"]) + float(mac["BSWDLWithinAlphaOne"].replace("$-$", "-"))
+               - float(mac["BSWDLGainAlphaOne"])) <= 0.011                  # the two parts add up, up to rounding
+    cfg = get_config()
+    assert mac["TestWindowCells"] == str(len(cfg.SCALE_WINDOWS) * len(cfg.M_LIST) * len(cfg.ALPHAS_FIXED))
 
 
 def test_gap_rows_of_one_shelf_life_do_not_depend_on_the_others(tmp_path):

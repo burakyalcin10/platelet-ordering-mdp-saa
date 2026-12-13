@@ -1,6 +1,6 @@
 """Re-create every number, table and figure in the paper from the raw data.
 
-    python reproduce.py            # full run (about 8 min, most of it the walk-forward replay)
+    python reproduce.py            # full run (about 30 min on a laptop, most of it the walk-forward replay and the LP)
     python reproduce.py --quick    # smoke run, written to results/quick/ only
 
 Each step reads only data/ and what earlier steps wrote to results/.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from experiments import (exp_data, exp_gap, exp_lp, exp_matched, exp_walkforward,  # noqa: E402
+from experiments import (exp_data, exp_gap, exp_lp, exp_matched, exp_validation, exp_walkforward,  # noqa: E402
                          make_figures, make_graphical_abstract, make_macros, scaling)
 from experiments.config import get_config  # noqa: E402
 
@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> None:
         ("constrained LP frontier", lambda: exp_lp.run(cfg, m=2, n_alpha=3) if args.quick else exp_lp.run(cfg)),
         ("walk-forward replay", lambda: exp_walkforward.run(cfg)),
         ("matched-service comparison", lambda: exp_matched.run(cfg)),
+        ("BS-WD-L validation and window", lambda: exp_validation.run(cfg)),
         ("figures", lambda: make_figures.run(cfg)),
         ("paper macros and tables", lambda: make_macros.run(cfg)),
         ("graphical abstract", lambda: make_graphical_abstract.run(cfg)),

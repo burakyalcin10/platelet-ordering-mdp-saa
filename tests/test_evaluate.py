@@ -3,7 +3,7 @@ import datetime as dt
 import numpy as np
 
 from perishable.data import load_aachen
-from perishable.evaluate import bootstrap_diff, fit_window, frontier_value, replay
+from perishable.evaluate import bootstrap_diff, fit_window, frontier_value, replay, split_pooled_gain
 from perishable.policies import BaseStock
 
 
@@ -69,3 +69,36 @@ def test_bootstrap_pairs_the_same_weeks():
     assert hi - lo < 1e-9
     _, lo2, hi2 = bootstrap_diff(fam(0.0, shock), fam(1.0, rng.permutation(shock)), 0.15, seed=1, n_boot=200)
     assert hi2 - lo2 > 0.01                      # the test can tell: no common shock, wide interval
+
+
+def _rows(points):
+    """points: {param: {year: (shortage rate, waste rate)}} with 100 units of demand per year."""
+    import pandas as pd
+    return pd.DataFrame([dict(param=p, year=y, demand=100.0, shortage=100 * s, waste=100 * w)
+                         for p, ys in points.items() for y, (s, w) in ys.items()])
+
+
+def test_split_pooled_gain_is_all_allocation_when_new_lies_on_the_reference_frontiers():
+    ref = _rows({1: {1: (0.00, 0.10), 2: (0.01, 0.020)},
+                 2: {1: (0.02, 0.04), 2: (0.03, 0.005)},
+                 3: {1: (0.04, 0.02), 2: (0.05, 0.000)}})
+    new = _rows({1: {1: (0.01, 0.07), 2: (0.01, 0.020)},     # every yearly point on ref's yearly frontier
+                 2: {1: (0.03, 0.03), 2: (0.02, 0.0125)},
+                 3: {1: (0.04, 0.02), 2: (0.03, 0.005)}})
+    total, moved, within = split_pooled_gain(ref, new, 0.025)   # new's second penalty: pooled shortage 2.5%
+    pooled = lambda d: frontier_value(d.groupby("param").shortage.sum() / 200, d.groupby("param").waste.sum() / 200, 0.025)
+    assert np.isclose(total, pooled(ref) - pooled(new))
+    assert np.isclose(within, 0.0) and np.isclose(moved, total)
+
+
+def test_split_pooled_gain_of_a_family_against_itself_is_zero():
+    ref = _rows({1: {1: (0.00, 0.10), 2: (0.01, 0.02)}, 2: {1: (0.02, 0.04), 2: (0.03, 0.005)}})
+    assert np.allclose(split_pooled_gain(ref, ref, 0.02), 0.0)
+    assert all(np.isnan(split_pooled_gain(ref, ref, 0.5)))     # outside the frontier
+
+
+def test_split_pooled_gain_parts_are_nan_when_new_leaves_the_reference_range():
+    ref = _rows({1: {1: (0.00, 0.10), 2: (0.01, 0.02)}, 2: {1: (0.02, 0.04), 2: (0.03, 0.005)}})
+    new = _rows({1: {1: (0.00, 0.08), 2: (0.00, 0.03)}, 2: {1: (0.04, 0.01), 2: (0.01, 0.01)}})  # year 1 at 4%
+    total, moved, within = split_pooled_gain(ref, new, 0.025)
+    assert not np.isnan(total) and np.isnan(moved) and np.isnan(within)
