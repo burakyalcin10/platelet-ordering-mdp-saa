@@ -13,9 +13,12 @@ import pandas as pd
 from experiments.config import Config, cli_config
 
 # Categorical slots (validated: CVD separation passes; contrast WARN -> markers + direct labels).
-COLOR = {"BS-WD": "#257de0", "RULE": "#f47230", "TEXTBOOK": "#00b894", "OPT-DP": "#333333"}
-MARKER = {"BS-WD": "o", "RULE": "s", "TEXTBOOK": "^", "OPT-DP": None}
-LABEL = {"BS-WD": "BS-WD (SAA)", "RULE": "RULE", "TEXTBOOK": "TEXTBOOK", "OPT-DP": "OPT-DP (exact)"}
+# BS-WD-L is a darker step of the BS-WD blue (same levels, rescaled): normal-vision dE 17.5 to BS-WD, 16.9 to
+# OPT-DP; its lightness sits just under the band, so it also gets its own marker and legend entry.
+COLOR = {"BS-WD": "#257de0", "BS-WD-L": "#0f4a96", "RULE": "#f47230", "TEXTBOOK": "#00b894", "OPT-DP": "#333333"}
+MARKER = {"BS-WD": "o", "BS-WD-L": "D", "RULE": "s", "TEXTBOOK": "^", "OPT-DP": None}
+LABEL = {"BS-WD": "BS-WD (SAA)", "BS-WD-L": "BS-WD-L", "RULE": "RULE", "TEXTBOOK": "TEXTBOOK",
+         "OPT-DP": "OPT-DP (exact)"}
 INK, MUTED, GRID = "#1a1a1a", "#6b6b6b", "#e3e3e3"
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -41,28 +44,29 @@ def _save(fig, name: str, cfg: Config) -> None:
 
 def fig_data(cfg: Config) -> None:
     s = json.loads((cfg.out_dir / "data_summary.json").read_text())
-    fig, (a, b) = plt.subplots(1, 2, figsize=(3.5, 1.7), gridspec_kw={"width_ratios": [1, 1.25]})
+    """Two panels stacked, so each spans the full column width."""
+    fig, (a, b) = plt.subplots(2, 1, figsize=(3.5, 3.3))
     x = np.arange(7)
     a.bar(x - 0.2, s["weekday_mean"]["2008-2018"], 0.38, color="#84b9f3", label="2008–2018")
     a.bar(x + 0.2, s["weekday_mean"]["2016-2018"], 0.38, color="#257de0", label="2016–2018")
-    a.set_xticks(x, [d[0] for d in WEEKDAYS])
+    a.set_xticks(x, WEEKDAYS)
     a.set_ylabel("Mean units per day")
     a.set_title("(a) Demand by weekday")
     a.set_ylim(0, max(s["weekday_mean"]["2016-2018"]) * 1.4)
-    a.legend(frameon=False, loc="upper left", ncol=2, handlelength=0.8, columnspacing=0.6, fontsize=6.5)
+    a.legend(frameon=False, loc="upper left", ncol=2, handlelength=1.0, columnspacing=1.0)
     yrs = sorted(int(y) for y in s["hospital"]["by_year"])
     w = [100 * s["hospital"]["by_year"][str(y)]["waste_rate"] for y in yrs]
     e = [100 * s["hospital"]["by_year"][str(y)]["shortage_rate"] for y in yrs]
     b.plot(yrs, w, color=INK, marker="o", label="outdated")
     b.plot(yrs, e, color=INK, marker="s", linestyle="--", label="emergency")
     b.axvspan(2015.5, 2018.5, color=GRID, alpha=0.6, lw=0)
-    b.text(2017, 0.6, "test years", ha="center", va="bottom", color=MUTED, fontsize=6)
+    b.text(2017, 0.6, "test years", ha="center", va="bottom", color=MUTED, fontsize=7)
     b.set_ylabel("% of demand")
     b.set_title("(b) Hospital record")
-    b.set_xticks([2008, 2012, 2016], ["2008", "2012", "2016"])
-    b.legend(frameon=False, loc="upper left", ncol=2, handlelength=1.6, columnspacing=0.8, fontsize=6.5)
+    b.set_xticks(yrs, [str(y) for y in yrs])
+    b.legend(frameon=False, loc="upper left", ncol=2, handlelength=1.8, columnspacing=1.2)
     b.set_ylim(0, max(w) * 1.45)
-    fig.tight_layout(w_pad=1.0)
+    fig.tight_layout(h_pad=0.8)
     _save(fig, "fig_data", cfg)
 
 
@@ -87,7 +91,8 @@ def fig_frontier(cfg: Config) -> None:
         fr = _frontiers(cfg, m)
         for a in (*cfg.ALPHAS_FIXED, h["shortage_rate"]):
             ax.axvline(100 * a, color=MUTED, linestyle=":", linewidth=0.7, zorder=1)
-        for fam in ("OPT-DP", "BS-WD", "TEXTBOOK", "RULE"):
+        notes = 0                                            # zero-waste notes in this panel, stacked
+        for fam in ("OPT-DP", "BS-WD", "BS-WD-L", "TEXTBOOK", "RULE"):
             if fam not in fr:
                 continue
             d = fr[fam][fr[fam].w > 0]                       # zero waste cannot sit on a log axis
@@ -97,10 +102,12 @@ def fig_frontier(cfg: Config) -> None:
             zero = fr[fam][fr[fam].w <= 0]
             if len(zero) and zero.s.min() < 12:              # say so, or the line just leaves the panel
                 s0 = float(zero.s.min())
-                ax.annotate(f"{fam}: no waste from\n{s0:.1f} % shortage on", xy=(s0, 0.01), xytext=(0.2, 0.45),
+                ax.annotate(f"{fam}: no waste from\n{s0:.1f} % shortage on", xy=(s0, 0.01),
+                            xytext=(0.2, 0.64 - 0.19 * notes),   # above the curves
                             textcoords="axes fraction", fontsize=6.5, color=COLOR[fam], va="center",
                             arrowprops=dict(arrowstyle="-|>", color=COLOR[fam], lw=0.6, mutation_scale=6,
                                             shrinkA=1, shrinkB=2))
+                notes += 1
         ax.plot(100 * h["shortage_rate"], 100 * h["waste_rate"], marker="*", color="black", markersize=9,
                 linestyle="none", zorder=4, label="Hospital record 2016–18")
         for y in ("2016", "2017", "2018"):

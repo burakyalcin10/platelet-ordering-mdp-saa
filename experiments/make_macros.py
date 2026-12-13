@@ -11,7 +11,7 @@ from experiments.config import Config, cli_config
 NA = "n/a"
 NUM_WORDS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
 ALPHA_WORDS = {1.0: "One", 2.5: "TwoHalf", 5.0: "Five"}
-FAM_KEY = {"OPT-DP": "OptDP", "BS-WD": "BSWD", "RULE": "Rule", "TEXTBOOK": "Textbook"}
+FAM_KEY = {"OPT-DP": "OptDP", "BS-WD": "BSWD", "BS-WD-L": "BSWDL", "RULE": "Rule", "TEXTBOOK": "Textbook"}
 YEAR_WORDS = {8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen",
               15: "Fifteen", 16: "Sixteen", 17: "Seventeen", 18: "Eighteen"}   # data cover 2008-2018
 
@@ -190,12 +190,17 @@ def run(cfg: Config) -> None:
         wf_path = out / "walkforward.csv"
         if wf_path.exists():                       # lowest pooled shortage at which RULE outdates nothing
             wf = pd.read_csv(wf_path)
-            for m, g in wf[wf.family == "RULE"].groupby("m"):
+            for (fam, m), g in wf[wf.family.isin(["RULE", "BS-WD-L"])].groupby(["family", "m"]):
                 pooled = g.groupby("param")[["waste", "shortage", "demand"]].sum()
                 zero = pooled[pooled.waste == 0]
                 m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
-                mac[f"RuleZeroWasteShort{m_tag}"] = (pct(float((zero.shortage / zero.demand).min()), 1)
-                                                     if len(zero) else NA)
+                mac[f"{FAM_KEY[fam]}ZeroWasteShort{m_tag}"] = (pct(float((zero.shortage / zero.demand).min()), 1)
+                                                               if len(zero) else NA)
+            for (fam, m), g in wf[wf.family.isin(["BS-WD", "BS-WD-L"])].groupby(["family", "m"]):
+                rate = 100 * g.shortage / g.demand          # how far one penalty's shortage moves between test years
+                spread = rate.groupby(g.param).agg(lambda v: v.max() - v.min()).mean()
+                m_tag = "" if int(m) == cfg.M_BASE else f"M{NUM_WORDS[int(m)]}"
+                mac[f"ShortSpread{FAM_KEY[fam]}{m_tag}"] = num(float(spread), 1)
             if "fit_seconds" in wf:                # what SAA costs per penalty and year, by shelf life
                 for m, g in wf[(wf.family == "BS-WD") & wf.fit_seconds.notna()].groupby("m"):
                     mac[f"SAASecM{NUM_WORDS[int(m)]}"] = num(g.fit_seconds.median(), 1)
@@ -216,11 +221,11 @@ def run(cfg: Config) -> None:
         lines = [r"\begin{tabular}{@{}l" + "r" * len(alphas) + "@{}}", r"\toprule",
                  r"Shortage target & " + head + r" \\", r"\midrule",
                  r"\multicolumn{" + str(ncol) + r"}{@{}l}{\emph{Waste rate at the target (\%)}}\\"]
-        for fam in ("OPT-DP", "BS-WD", "RULE", "TEXTBOOK"):
+        for fam in ("OPT-DP", "BS-WD", "BS-WD-L", "RULE", "TEXTBOOK"):
             vals = [md[(md.m == cfg.M_BASE) & (md.family == fam) & (md.alpha == a)].waste_at_alpha for a in alphas]
             lines.append(fam + " & " + " & ".join(num(100 * float(v.iloc[0]), 2) if len(v) else NA for v in vals) + r" \\")
         lines += [r"\midrule", r"\multicolumn{" + str(ncol) + r"}{@{}l}{\emph{Difference in points, 95\% interval below}}\\"]
-        for a_f, b_f in (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")):
+        for a_f, b_f in (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD"), ("BS-WD-L", "BS-WD")):
             est, ci = [], []
             for a in alphas:
                 sel = dd.loc[(dd.m == cfg.M_BASE) & (dd.a == a_f) & (dd.b == b_f) & (dd.alpha == a)]

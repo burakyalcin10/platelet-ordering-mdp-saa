@@ -8,7 +8,7 @@ from experiments.config import Config, cli_config
 from perishable.data import hospital_rates, load_aachen
 from perishable.evaluate import bootstrap_diff, frontier_value
 
-PAIRS = (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD"))
+PAIRS = (("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD"), ("BS-WD-L", "BS-WD"), ("BS-WD-L", "RULE"))
 
 
 def load_daily(cfg: Config) -> dict:

@@ -15,6 +15,7 @@ from experiments.config import Config, cli_config
 from experiments.make_figures import COLOR, INK, MUTED, _style
 
 LABELS = {"OPT-DP": "Exact optimum (DP)", "BS-WD": "Weekday base stock\n(SAA)",
+          "BS-WD-L": "Same levels, rescaled\nby recent demand",
           "RULE": "RULE: k × 7-day mean", "TEXTBOOK": "Textbook levels"}
 LIFE = {3: "#1c5cab", 2: "#5598e7", 1: "#b7d5f8"}   # one blue ramp: darker = more days left
 
@@ -85,7 +86,7 @@ def _panel_result(ax, cfg: Config, s: dict) -> None:
     md = pd.read_csv(cfg.out_dir / "matched.csv")
     a = min(md.alpha)
     sel = md[(md.m == cfg.M_BASE) & (md.alpha == a)].set_index("family").waste_at_alpha
-    fams = [f for f in ("OPT-DP", "BS-WD", "RULE", "TEXTBOOK") if f in sel.index]
+    fams = [f for f in ("OPT-DP", "BS-WD", "BS-WD-L", "RULE", "TEXTBOOK") if f in sel.index]
     vals = [100 * float(sel[f]) for f in fams]
     y = np.arange(len(fams))[::-1]
     ax.barh(y, vals, 0.6, color=[COLOR[f] for f in fams])
@@ -97,9 +98,10 @@ def _panel_result(ax, cfg: Config, s: dict) -> None:
     ax.set_xlabel(f"Waste rate at {100 * a:g} % shortage (% of demand)")
     ax.grid(axis="y", visible=False)
     ax.set_title("3  Result on 2016–2018 (m = 3)", loc="left", fontsize=10, weight="bold", color=INK)
-    ax.text(0.4, -0.27, f"Policies fitted on the previous year only. The hospital's\n"
-            f"record ({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage) lies "
-            "far above\nevery model frontier; our experiments do not explain\nthis gap, and we do not read it as a saving",
+    ax.text(0.4, -0.27, "Policies fitted on the previous year only; rescaling\n"
+            "helps over the pooled years, not within each one.\n"
+            f"The hospital's record ({100 * h['waste_rate']:.1f} % waste at {100 * h['shortage_rate']:.1f} % shortage)\n"
+            "lies far above every frontier, a gap we do not read as a saving",
             transform=ax.transAxes, ha="center", va="top", fontsize=7, color=INK)
 
 

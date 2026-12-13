@@ -22,6 +22,7 @@ class Config:
     N_PATHS: int = 100
     N_EVAL: int = 500
     WARMUP: int = 28
+    SCALE_WINDOW: int = 28                                         # days of demand that rescale BS-WD-L
     HORIZON: int = 364
     SEED: int = 20261210
     TEST_YEARS: tuple = (2016, 2017, 2018)

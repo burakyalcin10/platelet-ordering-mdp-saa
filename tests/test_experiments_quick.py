@@ -53,14 +53,17 @@ def test_quick_walkforward_and_matched(tmp_path, monkeypatch):
     monkeypatch.setattr(exp_walkforward, "fit_window", lambda df, y: fitted_on.append(set((w := orig(df, y)).year)) or w)
     cfg = get_config(quick=True, out_dir=tmp_path, TEST_YEARS=(2016,), M_LIST=(3,))
     exp_walkforward.run(cfg)
-    assert fitted_on == [{2015}]                            # all four families use the one 2015 fit
+    assert fitted_on == [{2015}]                            # every family uses the one 2015 fit
     exp_matched.run(cfg)
     wf = pd.read_csv(tmp_path / "walkforward.csv")
-    assert set(wf.family) == {"OPT-DP", "BS-WD", "RULE", "TEXTBOOK"}
+    assert set(wf.family) == {"OPT-DP", "BS-WD", "BS-WD-L", "RULE", "TEXTBOOK"}
+    bs, bsl = wf[wf.family == "BS-WD"], wf[wf.family == "BS-WD-L"]
+    assert list(bs.levels) == list(bsl.levels)              # BS-WD-L rescales the BS-WD levels, no fit of its own
     assert (wf.waste >= 0).all() and (wf.shortage >= 0).all()
     assert (wf.demand == wf.demand.iloc[0]).all()          # every policy saw the same 2016 demand
     md = pd.read_csv(tmp_path / "matched_diffs.csv")
-    assert {(a, b) for a, b in zip(md.a, md.b)} == {("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD")}
+    assert {(a, b) for a, b in zip(md.a, md.b)} == {("BS-WD", "RULE"), ("BS-WD", "TEXTBOOK"), ("OPT-DP", "BS-WD"),
+                                                    ("BS-WD-L", "BS-WD"), ("BS-WD-L", "RULE")}
     by = pd.read_csv(tmp_path / "matched_by_year.csv")
     assert set(by.year) == {2016}
     pooled = pd.read_csv(tmp_path / "matched.csv")         # one test year: pooled == that year
